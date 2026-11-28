@@ -69,14 +69,16 @@ class LAD_Geocode {
 		$country  = self::country_name( get_post_meta( $post_id, $p . 'region', true ) );
 
 		if ( '' !== $address ) {
-			// If the address line already names its own country, it is a complete
+			// If the address line *ends with* its own country, it is a complete
 			// formatted address (the iMIS GeocodeAddress) — trust it as-is and add
 			// nothing. Appending the separate suburb/state/postcode/region can
 			// introduce a conflicting locality that makes the lookup fail: e.g. a
 			// mis-set region tacking the wrong country onto an otherwise valid
 			// address, or a postcode field that disagrees with the one in the line.
-			$lower = strtolower( $address );
-			if ( false !== strpos( $lower, 'australia' ) || false !== strpos( $lower, 'new zealand' ) ) {
+			// The country must be the trailing component (not just anywhere), so a
+			// street named "10 Australia Avenue" isn't mistaken for a full address.
+			$tail = strtolower( rtrim( $address, " \t\n\r\0\x0B.," ) );
+			if ( str_ends_with( $tail, 'australia' ) || str_ends_with( $tail, 'new zealand' ) ) {
 				return $address;
 			}
 
