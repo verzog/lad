@@ -82,6 +82,11 @@ Because the export already has Latitude/Longitude, no geocoding is needed.
   be undone from the Trash in the meantime. Doctors added by hand are never
   touched. Opting a doctor out this way also removes all of their locations.
 
+= 1.7.1 =
+* The directory list now follows the map: it shows the doctors currently in
+  view and updates as you zoom or pan, instead of one very long list. Doctors
+  without map coordinates are always listed (they can't be placed on the map).
+
 = 1.7.0 =
 * Redesigned the doctor profile page into a branded card: a photo/clinic/
   accreditation header with "Back to search", "Share profile" and "Send
