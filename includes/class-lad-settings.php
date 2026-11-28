@@ -93,6 +93,14 @@ class LAD_Settings {
 				'default'           => 4,
 			)
 		);
+		register_setting(
+			'lad_settings',
+			'lad_directory_url',
+			array(
+				'sanitize_callback' => 'esc_url_raw',
+				'default'           => '',
+			)
+		);
 	}
 
 	/**
@@ -144,6 +152,13 @@ class LAD_Settings {
 							</p>
 						</td>
 					</tr>
+					<tr>
+						<th scope="row"><label for="lad_directory_url"><?php esc_html_e( 'Directory page URL (optional)', 'locate-a-doctor' ); ?></label></th>
+						<td>
+							<input type="url" id="lad_directory_url" name="lad_directory_url" value="<?php echo esc_attr( get_option( 'lad_directory_url' ) ); ?>" class="regular-text" placeholder="https://example.org/maps-au" />
+							<p class="description"><?php esc_html_e( 'The page that holds the map. Used for the "Back to the directory" link on each doctor\'s profile page. Leave blank to link to the home page.', 'locate-a-doctor' ); ?></p>
+						</td>
+					</tr>
 				</table>
 				<?php submit_button(); ?>
 			</form>
@@ -154,7 +169,9 @@ class LAD_Settings {
 			<p><code>[locate_a_doctor]</code></p>
 			<p><?php esc_html_e( 'To show only one region, add a region attribute:', 'locate-a-doctor' ); ?></p>
 			<p><code>[locate_a_doctor region="AU"]</code> &nbsp; <code>[locate_a_doctor region="NZ"]</code></p>
-			<p><?php esc_html_e( 'You can also use the "Locate a Doctor Map" block in the block editor.', 'locate-a-doctor' ); ?></p>
+			<p><?php esc_html_e( 'For a full-width map, add full="yes" (spans the whole browser width) and/or layout="stacked" (map above the results):', 'locate-a-doctor' ); ?></p>
+			<p><code>[locate_a_doctor full="yes" layout="stacked"]</code></p>
+			<p><?php esc_html_e( 'You can also use the "Locate a Doctor Map" block in the block editor, which has Full width and Layout controls.', 'locate-a-doctor' ); ?></p>
 		</div>
 		<?php
 	}

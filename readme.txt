@@ -4,7 +4,7 @@ Tags: map, directory, doctors, leaflet, locator
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.4.0
+Stable tag: 1.5.0
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -71,6 +71,18 @@ columns. These headers are recognised automatically:
 Because the export already has Latitude/Longitude, no geocoding is needed.
 
 == Changelog ==
+
+= 1.5.0 =
+* Import and geocoding now run in small automatic batches driven by the browser
+  with a progress bar, so a large CSV no longer times out (the 502 error) and
+  geocoding no longer needs repeated clicking. Imports are resumable.
+* Each doctor now has a proper profile page (photo, clinic, address, phone,
+  email, accreditation, a map and a back-to-directory link) instead of the
+  theme's default post layout.
+* New optional "Directory page URL" setting for the profile's back link.
+* The map can now be full width: [locate_a_doctor full="yes"] spans the whole
+  browser width, and layout="stacked" puts a full-width map above the results.
+  Both are also toggles on the block.
 
 = 1.4.0 =
 * Opt-out / non-practice rows now unpublish an already-published doctor on

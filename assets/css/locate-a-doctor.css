@@ -244,3 +244,35 @@
 		overflow: visible;
 	}
 }
+
+/* ---- Full width: break out of the theme's content container ---- */
+.lad-app.lad-full {
+	width: 100vw;
+	max-width: 100vw;
+	margin-left: calc( 50% - 50vw );
+	margin-right: calc( 50% - 50vw );
+	padding-left: 16px;
+	padding-right: 16px;
+	box-sizing: border-box;
+}
+
+/* ---- Stacked layout: map full width on top, results below ---- */
+.lad-app.lad-stacked .lad-layout {
+	grid-template-columns: 1fr;
+}
+
+.lad-app.lad-stacked .lad-map {
+	position: relative;
+	top: 0;
+}
+
+.lad-app.lad-stacked .lad-results {
+	max-height: none;
+	overflow: visible;
+}
+
+@media ( min-width: 1024px ) {
+	.lad-app.lad-stacked .lad-results.lad-view-grid {
+		grid-template-columns: repeat( 3, 1fr );
+	}
+}

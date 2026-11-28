@@ -26,8 +26,11 @@ Plugins → Add New → Upload Plugin.
 | `includes/class-lad-rest.php` | Public `GET /wp-json/lad/v1/doctors` (publish-only) feeding the map JS |
 | `includes/class-lad-shortcode.php` | `[locate_a_doctor]`; enqueues Leaflet + assets |
 | `includes/class-lad-block.php` | "Locate a Doctor Map" block (wraps the shortcode) |
-| `includes/class-lad-importer.php` | CSV importer + batched geocoding admin tool |
-| `includes/class-lad-settings.php` | Settings (map centre/zoom, optional Google key) |
+| `includes/class-lad-importer.php` | CSV importer + geocoder; both run in AJAX batches with a progress bar |
+| `includes/class-lad-single.php` | Swaps the theme's single view for the doctor profile template |
+| `includes/class-lad-settings.php` | Settings (map centre/zoom, optional Google key, directory URL) |
+| `templates/single-lad-doctor.php` | Doctor profile page (details + an OpenStreetMap embed) |
+| `assets/js/admin-import.js` | Drives the batched import/geocode progress on the admin page |
 | `assets/js/locate-a-doctor.js` | Front-end map/cards/filter/near-me (plain JS) |
 | `assets/js/block.js` | Block editor script (plain JS, no JSX) |
 | `assets/css/locate-a-doctor.css` | Front-end styles (brand colours as CSS vars) |
@@ -102,12 +105,22 @@ This is a **public** directory. Protections, in the importer:
 Never weaken these to make a demo pass. The REST endpoint serves `publish` only —
 keep it that way.
 
-## Geocoding
+## Import & geocoding (batched)
 
-iMIS coordinates are often blank, so after import run Doctors → Import / Geocode.
-It geocodes up to `GEOCODE_BATCH` (50) per click via Nominatim (~1s each, fair-use),
-or instantly via Google if a key is set. The `_lad_geocode_failed` marker is
-cleared on every import so corrected addresses are retried.
+Both the CSV import and the geocoder run in **small AJAX batches** so a large job
+never hits the web server's gateway timeout (which shows as a **502**) or the PHP
+memory limit — the earlier synchronous versions did, on a few-hundred-row import.
+
+- Import: the upload is parsed into a transient job (`lad_import_job_<user>`),
+  then `assets/js/admin-import.js` calls `wp_ajax_lad_import_step` repeatedly
+  (`IMPORT_CHUNK` rows each) with a progress bar; resumable, deletes the job when done.
+- Geocode: `wp_ajax_lad_geocode_step` does `GEOCODE_CHUNK` lookups per call via
+  Nominatim (~1s each, fair-use) or instantly via Google if a key is set; the JS
+  loops until none remain. The `_lad_geocode_failed` marker is cleared on every
+  import so corrected addresses are retried.
+- Don't put the uploaded CSV in `wp-content/uploads/` — it's web-served (and
+  YunoHost is nginx, so `.htaccess` deny won't protect it). The transient keeps
+  the personal data in the database instead.
 
 ## Deliberately out of scope
 

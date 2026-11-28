@@ -15,8 +15,9 @@
 // along with Locate a Doctor.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
- * CSV importer: seed the doctor list from an exported spreadsheet, and a helper
- * to geocode (look up coordinates for) doctors in small batches.
+ * CSV importer and geocoder. Both run in small AJAX batches, driven by the
+ * browser with a progress bar, so a large file never exceeds the web server's
+ * gateway timeout (which otherwise shows as a 502) or the PHP memory limit.
  *
  * @package    LocateADoctor
  * @copyright  2026 Vernon Spain
@@ -33,12 +34,25 @@ if ( ! defined( 'ABSPATH' ) ) {
 class LAD_Importer {
 
 	/**
-	 * How many doctors to geocode per batch (keeps requests within the free
-	 * OpenStreetMap usage policy and avoids PHP timeouts).
+	 * How many rows to import per AJAX step.
 	 *
 	 * @var int
 	 */
-	const GEOCODE_BATCH = 50;
+	const IMPORT_CHUNK = 20;
+
+	/**
+	 * How many doctors to geocode per AJAX step (each takes ~1s on OpenStreetMap).
+	 *
+	 * @var int
+	 */
+	const GEOCODE_CHUNK = 10;
+
+	/**
+	 * The admin page's hook suffix, used to scope asset loading.
+	 *
+	 * @var string
+	 */
+	private $page_hook = '';
 
 	/**
 	 * Hook registration into WordPress.
@@ -46,6 +60,9 @@ class LAD_Importer {
 	public function __construct() {
 		add_action( 'admin_menu', array( $this, 'add_menu' ) );
 		add_action( 'admin_init', array( $this, 'maybe_handle_forms' ) );
+		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ) );
+		add_action( 'wp_ajax_lad_import_step', array( $this, 'ajax_import_step' ) );
+		add_action( 'wp_ajax_lad_geocode_step', array( $this, 'ajax_geocode_step' ) );
 	}
 
 	/**
@@ -54,7 +71,7 @@ class LAD_Importer {
 	 * @return void
 	 */
 	public function add_menu() {
-		add_submenu_page(
+		$this->page_hook = (string) add_submenu_page(
 			'edit.php?post_type=' . LAD_CPT::POST_TYPE,
 			__( 'Import doctors', 'locate-a-doctor' ),
 			__( 'Import / Geocode', 'locate-a-doctor' ),
@@ -65,7 +82,50 @@ class LAD_Importer {
 	}
 
 	/**
-	 * Process the import or geocode forms if they were submitted.
+	 * The admin URL of the Import / Geocode page.
+	 *
+	 * @return string
+	 */
+	private function page_url() {
+		return admin_url( 'edit.php?post_type=' . LAD_CPT::POST_TYPE . '&page=lad-import' );
+	}
+
+	/**
+	 * The transient key that holds the current user's in-progress import job.
+	 *
+	 * @return string
+	 */
+	private function job_key() {
+		return 'lad_import_job_' . get_current_user_id();
+	}
+
+	/**
+	 * The transient key for one stored chunk of CSV rows.
+	 *
+	 * @param int $index The chunk number.
+	 * @return string
+	 */
+	private function chunk_key( $index ) {
+		return $this->job_key() . '_rows_' . (int) $index;
+	}
+
+	/**
+	 * Delete the current user's import job and every chunk it holds.
+	 *
+	 * @return void
+	 */
+	private function cleanup_job() {
+		$job = get_transient( $this->job_key() );
+		if ( is_array( $job ) && isset( $job['chunks'] ) ) {
+			for ( $i = 0; $i < (int) $job['chunks']; $i++ ) {
+				delete_transient( $this->chunk_key( $i ) );
+			}
+		}
+		delete_transient( $this->job_key() );
+	}
+
+	/**
+	 * Handle the CSV upload form if it was submitted.
 	 *
 	 * @return void
 	 */
@@ -74,19 +134,13 @@ class LAD_Importer {
 			return;
 		}
 
-		// CSV import.
 		if ( isset( $_POST['lad_import_submit'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Dispatch only; the handler verifies the nonce.
 			$this->handle_import();
-		}
-
-		// Geocode next batch.
-		if ( isset( $_POST['lad_geocode_submit'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Dispatch only; the handler verifies the nonce.
-			$this->handle_geocode_batch();
 		}
 	}
 
 	/**
-	 * Read the uploaded CSV and create/update doctor records.
+	 * Read the uploaded CSV into a job, then hand off to the batched AJAX import.
 	 *
 	 * @return void
 	 */
@@ -118,13 +172,13 @@ class LAD_Importer {
 			return;
 		}
 
-		// First row is the header. Normalise to lowercase keys.
 		$header = fgetcsv( $handle );
 		if ( ! is_array( $header ) ) {
 			fclose( $handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closing the CSV handle.
 			$this->notice( __( 'The file appears to be empty.', 'locate-a-doctor' ), 'error' );
 			return;
 		}
+
 		// Strip a UTF-8 byte-order mark from the first header, which some
 		// spreadsheets (e.g. Excel) prepend. Left in, it would stop the first
 		// column (often "name") from being recognised.
@@ -138,57 +192,206 @@ class LAD_Importer {
 			$header
 		);
 
-		$created         = 0;
-		$updated         = 0;
-		$rows            = 0;
-		$skipped_private = 0;
-		$skipped_optout  = 0;
+		// Clear any leftover job (an abandoned earlier import) before staging a new one.
+		$this->cleanup_job();
 
+		// Stream the rows into small, non-public chunk transients. Only one chunk
+		// is ever held in memory — here while parsing, and in each AJAX step — so a
+		// large file can't exhaust the PHP memory limit, and the personal data
+		// stays in the database rather than a web-served uploads file.
+		$buffer = array();
+		$chunks = 0;
+		$total  = 0;
 		while ( ( $data = fgetcsv( $handle ) ) !== false ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition -- Idiomatic CSV read.
-			// Skip completely blank lines.
 			if ( 1 === count( $data ) && ( null === $data[0] || '' === trim( (string) $data[0] ) ) ) {
 				continue;
 			}
-			// Note: the doctor's name is worked out inside import_row (it may
-			// come from FirstName + LastName), so we don't pre-check it here.
-			$row = $this->combine_row( $header, $data );
-			++$rows;
-
-			$result = $this->import_row( $row );
-			if ( 'created' === $result ) {
-				++$created;
-			} elseif ( 'updated' === $result ) {
-				++$updated;
-			} elseif ( 'skipped_private' === $result ) {
-				++$skipped_private;
-			} elseif ( 'skipped_optout' === $result ) {
-				++$skipped_optout;
+			$buffer[] = $this->combine_row( $header, $data );
+			++$total;
+			if ( count( $buffer ) >= self::IMPORT_CHUNK ) {
+				set_transient( $this->chunk_key( $chunks ), $buffer, HOUR_IN_SECONDS );
+				++$chunks;
+				$buffer = array();
 			}
 		}
 		fclose( $handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closing the CSV handle.
 
-		$message = sprintf(
-			/* translators: 1: rows read, 2: created, 3: updated */
-			__( 'Import finished. %1$d rows read — %2$d created, %3$d updated. Any doctors without coordinates can be mapped using the Geocoding tool below.', 'locate-a-doctor' ),
-			$rows,
-			$created,
-			$updated
+		if ( ! empty( $buffer ) ) {
+			set_transient( $this->chunk_key( $chunks ), $buffer, HOUR_IN_SECONDS );
+			++$chunks;
+		}
+
+		if ( 0 === $total ) {
+			$this->notice( __( 'The file had no data rows.', 'locate-a-doctor' ), 'error' );
+			return;
+		}
+
+		set_transient(
+			$this->job_key(),
+			array(
+				'chunks'          => $chunks,
+				'next'            => 0,
+				'total'           => $total,
+				'done_rows'       => 0,
+				'created'         => 0,
+				'updated'         => 0,
+				'skipped_optout'  => 0,
+				'skipped_private' => 0,
+			),
+			HOUR_IN_SECONDS
 		);
-		if ( $skipped_optout > 0 ) {
-			$message .= ' ' . sprintf(
-				/* translators: %d: number of rows skipped */
-				__( '%d row(s) were skipped because the doctor has opted out of the map.', 'locate-a-doctor' ),
-				$skipped_optout
+
+		// Redirect so a browser refresh doesn't re-post the file; the page then
+		// runs the batched import over AJAX.
+		wp_safe_redirect( $this->page_url() );
+		exit;
+	}
+
+	/**
+	 * AJAX: import the next batch of rows from the stored job.
+	 *
+	 * @return void
+	 */
+	public function ajax_import_step() {
+		check_ajax_referer( 'lad_ajax', 'nonce' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'Permission denied.', 'locate-a-doctor' ) ) );
+		}
+		if ( function_exists( 'set_time_limit' ) ) {
+			set_time_limit( 0 );
+		}
+
+		$job = get_transient( $this->job_key() );
+		if ( ! is_array( $job ) ) {
+			wp_send_json_success(
+				array(
+					'done'    => true,
+					'no_job'  => true,
+					'missing' => $this->count_missing_coords(),
+				)
 			);
 		}
-		if ( $skipped_private > 0 ) {
-			$message .= ' ' . sprintf(
-				/* translators: %d: number of rows skipped */
-				__( '%d row(s) were skipped because their address was not marked as a practice/work address.', 'locate-a-doctor' ),
-				$skipped_private
-			);
+
+		// Process one stored chunk of rows, then discard it.
+		$next = (int) $job['next'];
+		$rows = get_transient( $this->chunk_key( $next ) );
+		if ( is_array( $rows ) ) {
+			foreach ( $rows as $row ) {
+				$result = $this->import_row( $row );
+				if ( 'created' === $result ) {
+					++$job['created'];
+				} elseif ( 'updated' === $result ) {
+					++$job['updated'];
+				} elseif ( 'skipped_optout' === $result ) {
+					++$job['skipped_optout'];
+				} elseif ( 'skipped_private' === $result ) {
+					++$job['skipped_private'];
+				}
+			}
+			delete_transient( $this->chunk_key( $next ) );
+			$job['done_rows'] = min( (int) $job['done_rows'] + count( $rows ), (int) $job['total'] );
 		}
-		$this->notice( $message, 'success' );
+		$job['next'] = $next + 1;
+		$done        = ( $job['next'] >= (int) $job['chunks'] );
+
+		if ( $done ) {
+			$this->cleanup_job();
+		} else {
+			set_transient( $this->job_key(), $job, HOUR_IN_SECONDS );
+		}
+
+		wp_send_json_success(
+			array(
+				'done'            => $done,
+				'processed'       => (int) $job['done_rows'],
+				'total'           => (int) $job['total'],
+				'created'         => (int) $job['created'],
+				'updated'         => (int) $job['updated'],
+				'skipped_optout'  => (int) $job['skipped_optout'],
+				'skipped_private' => (int) $job['skipped_private'],
+				'missing'         => $done ? $this->count_missing_coords() : null,
+			)
+		);
+	}
+
+	/**
+	 * AJAX: geocode the next batch of doctors that still lack coordinates.
+	 *
+	 * @return void
+	 */
+	public function ajax_geocode_step() {
+		check_ajax_referer( 'lad_ajax', 'nonce' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'Permission denied.', 'locate-a-doctor' ) ) );
+		}
+		if ( function_exists( 'set_time_limit' ) ) {
+			set_time_limit( 0 );
+		}
+
+		$ids        = $this->ids_missing_coords( self::GEOCODE_CHUNK );
+		$has_google = ( '' !== trim( (string) get_option( 'lad_google_api_key', '' ) ) );
+		$ok         = 0;
+		$fail       = 0;
+
+		foreach ( $ids as $id ) {
+			if ( LAD_Geocode::geocode_post( $id ) ) {
+				++$ok;
+			} else {
+				++$fail;
+				// Mark as attempted so we don't loop on it forever.
+				update_post_meta( $id, LAD_Meta::PREFIX . 'geocode_failed', '1' );
+			}
+			// Be polite to the free geocoding service: pause ~1 second.
+			if ( ! $has_google ) {
+				sleep( 1 );
+			}
+		}
+
+		$remaining = $this->count_missing_coords();
+		wp_send_json_success(
+			array(
+				'geocoded'  => $ok,
+				'failed'    => $fail,
+				'remaining' => $remaining,
+				'done'      => ( 0 === $remaining ),
+			)
+		);
+	}
+
+	/**
+	 * Load the admin progress script on the Import / Geocode page only.
+	 *
+	 * @param string $hook The current admin page's hook suffix.
+	 * @return void
+	 */
+	public function enqueue_assets( $hook ) {
+		if ( $hook !== $this->page_hook ) {
+			return;
+		}
+
+		wp_enqueue_script( 'lad-admin-import', LAD_URL . 'assets/js/admin-import.js', array(), LAD_VERSION, true );
+		wp_localize_script(
+			'lad-admin-import',
+			'LAD_ADMIN',
+			array(
+				'ajaxUrl' => admin_url( 'admin-ajax.php' ),
+				'nonce'   => wp_create_nonce( 'lad_ajax' ),
+				'hasJob'  => (bool) get_transient( $this->job_key() ),
+				'missing' => $this->count_missing_coords(),
+				'i18n'    => array(
+					/* translators: 1: rows done, 2: total rows */
+					'importing'       => __( 'Importing… %1$s of %2$s doctors.', 'locate-a-doctor' ),
+					/* translators: 1: created, 2: updated, 3: skipped */
+					'importDone'      => __( 'Import finished: %1$s created, %2$s updated, %3$s skipped.', 'locate-a-doctor' ),
+					/* translators: %s: doctors remaining */
+					'geocoding'       => __( 'Finding coordinates… %s doctors remaining.', 'locate-a-doctor' ),
+					'geocodeDone'     => __( 'All doctors have coordinates. 🎉', 'locate-a-doctor' ),
+					/* translators: %s: number of doctors that could not be matched */
+					'geocodeDoneFail' => __( 'Finished. %s doctors could not be matched — check their addresses and re-import to try again.', 'locate-a-doctor' ),
+					'error'           => __( 'Something went wrong — please reload the page and try again.', 'locate-a-doctor' ),
+				),
+			)
+		);
 	}
 
 	/**
@@ -561,92 +764,73 @@ class LAD_Importer {
 	}
 
 	/**
-	 * Geocode the next batch of doctors that have no coordinates yet.
+	 * The meta query matching published doctors with no coordinates that haven't
+	 * already failed a lookup.
 	 *
-	 * @return void
+	 * @return array
 	 */
-	private function handle_geocode_batch() {
-		check_admin_referer( 'lad_geocode', 'lad_geocode_nonce' );
-
-		// Geocoding a batch can take ~1 second per doctor (OpenStreetMap's fair-use
-		// rate), so give this request more time than the usual PHP default.
-		if ( function_exists( 'set_time_limit' ) ) {
-			set_time_limit( 0 );
-		}
-
-		$ids  = $this->ids_missing_coords( self::GEOCODE_BATCH );
-		$ok   = 0;
-		$fail = 0;
-
-		foreach ( $ids as $id ) {
-			if ( LAD_Geocode::geocode_post( $id ) ) {
-				++$ok;
-			} else {
-				++$fail;
-				// Mark as attempted so we don't loop on it forever.
-				update_post_meta( $id, LAD_Meta::PREFIX . 'geocode_failed', '1' );
-			}
-			// Be polite to the free geocoding service: pause ~1 second.
-			if ( '' === trim( (string) get_option( 'lad_google_api_key', '' ) ) ) {
-				sleep( 1 );
-			}
-		}
-
-		$remaining = count( $this->ids_missing_coords( 1000 ) );
-
-		$this->notice(
-			sprintf(
-				/* translators: 1: geocoded, 2: failed, 3: remaining */
-				__( 'Geocoded %1$d doctors (%2$d could not be matched). %3$d still need coordinates — click again to continue.', 'locate-a-doctor' ),
-				$ok,
-				$fail,
-				$remaining
+	private function missing_coords_meta_query() {
+		$p = LAD_Meta::PREFIX;
+		return array(
+			'relation' => 'AND',
+			array(
+				'relation' => 'OR',
+				array(
+					'key'     => $p . 'latitude',
+					'compare' => 'NOT EXISTS',
+				),
+				array(
+					'key'     => $p . 'latitude',
+					'value'   => '',
+					'compare' => '=',
+				),
 			),
-			'success'
+			array(
+				'key'     => $p . 'geocode_failed',
+				'compare' => 'NOT EXISTS',
+			),
 		);
 	}
 
 	/**
-	 * Get IDs of published doctors that have an address but no coordinates yet
-	 * and have not already failed a lookup.
+	 * Get IDs of published doctors that need geocoding.
 	 *
 	 * @param int $limit How many to return.
 	 * @return int[]
 	 */
 	private function ids_missing_coords( $limit ) {
-		$p = LAD_Meta::PREFIX;
-
 		return get_posts(
 			array(
 				'post_type'      => LAD_CPT::POST_TYPE,
 				'post_status'    => 'publish',
 				'posts_per_page' => $limit,
 				'fields'         => 'ids',
-				'meta_query'     => array(
-					'relation' => 'AND',
-					array(
-						'relation' => 'OR',
-						array(
-							'key'     => $p . 'latitude',
-							'compare' => 'NOT EXISTS',
-						),
-						array(
-							'key'     => $p . 'latitude',
-							'value'   => '',
-							'compare' => '=',
-						),
-					),
-					array(
-						'key'     => $p . 'geocode_failed',
-						'compare' => 'NOT EXISTS',
-					),
-				),
+				'meta_query'     => $this->missing_coords_meta_query(), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
 			)
 		);
 	}
 
 	/**
-	 * Store a one-time admin notice to show after the page redirects/reloads.
+	 * Count all published doctors that still need geocoding.
+	 *
+	 * @return int
+	 */
+	private function count_missing_coords() {
+		$query = new WP_Query(
+			array(
+				'post_type'      => LAD_CPT::POST_TYPE,
+				'post_status'    => 'publish',
+				'posts_per_page' => 1,
+				'fields'         => 'ids',
+				'no_found_rows'  => false,
+				'meta_query'     => $this->missing_coords_meta_query(), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+			)
+		);
+		return (int) $query->found_posts;
+	}
+
+	/**
+	 * Store a one-time admin notice to show when the page renders.
 	 *
 	 * @param string $message The message.
 	 * @param string $type    "success" or "error".
@@ -667,7 +851,7 @@ class LAD_Importer {
 		}
 
 		settings_errors( 'lad_import' );
-		$missing = count( $this->ids_missing_coords( 1000 ) );
+		$missing = $this->count_missing_coords();
 		?>
 		<div class="wrap">
 			<h1><?php esc_html_e( 'Import doctors from CSV', 'locate-a-doctor' ); ?></h1>
@@ -682,15 +866,12 @@ class LAD_Importer {
 				<li><?php esc_html_e( 'For more than one accreditation, separate them with a | (pipe) character.', 'locate-a-doctor' ); ?></li>
 			</ul>
 
-			<p><strong><?php esc_html_e( 'iMIS Smart Maps export:', 'locate-a-doctor' ); ?></strong> <?php esc_html_e( 'you can upload the CSV straight from the iMIS query without renaming anything. These columns are recognised automatically:', 'locate-a-doctor' ); ?></p>
-			<p><code>FirstName + LastName &rarr; name, Company &rarr; clinic, AddressNumber1/AddressNumber2 (or FullAddress) &rarr; address, City &rarr; suburb, County &rarr; state, Country &rarr; region, Email, Website, Latitude, Longitude, iMISID &rarr; match key</code></p>
-			<p class="description"><?php esc_html_e( 'If a row already includes Latitude and Longitude, no geocoding is needed for it. Rows with blank coordinates are placed on the map using the Geocoding tool below.', 'locate-a-doctor' ); ?></p>
+			<p><strong><?php esc_html_e( 'iMIS Smart Maps export:', 'locate-a-doctor' ); ?></strong> <?php esc_html_e( 'you can upload the CSV straight from the iMIS query without renaming anything. Large files are imported in small batches, so there is no need to split them up.', 'locate-a-doctor' ); ?></p>
 
 			<div style="border-left:4px solid #d63638; background:#fcf0f1; padding:10px 14px; margin:14px 0; max-width:820px;">
 				<p style="margin:0 0 6px;"><strong><?php esc_html_e( 'Privacy — personal vs practice address', 'locate-a-doctor' ); ?></strong></p>
 				<p style="margin:0 0 6px;"><?php esc_html_e( 'This directory is public, so only a doctor\'s practice/work address should ever be imported — never a home address. The safest control is in your iMIS query: filter it to the work/practice address purpose so personal addresses never leave iMIS.', 'locate-a-doctor' ); ?></p>
-				<p style="margin:0 0 6px;"><?php esc_html_e( 'As a safety net, if your CSV includes an address_type (or address_purpose) column, only rows whose value looks like work/business/practice/clinic/office/surgery/rooms are imported; anything else (e.g. home or personal) is skipped and counted.', 'locate-a-doctor' ); ?></p>
-				<p style="margin:0;"><strong><?php esc_html_e( 'Opt-out:', 'locate-a-doctor' ); ?></strong> <?php esc_html_e( 'if your CSV has an "OptOut" column (values like 1/true/yes), those doctors are never published. Alias it exactly as OptOut in your query, and ideally also filter them out at source with WHERE OptOut = 0.', 'locate-a-doctor' ); ?></p>
+				<p style="margin:0;"><strong><?php esc_html_e( 'Opt-out:', 'locate-a-doctor' ); ?></strong> <?php esc_html_e( 'if your CSV has an "OptOut" column (values like 1/true/yes), those doctors are never published.', 'locate-a-doctor' ); ?></p>
 			</div>
 
 			<form method="post" enctype="multipart/form-data">
@@ -699,40 +880,37 @@ class LAD_Importer {
 				<?php submit_button( __( 'Import CSV', 'locate-a-doctor' ), 'primary', 'lad_import_submit', false ); ?>
 			</form>
 
+			<div id="lad-import-progress" class="lad-progress" style="display:none;">
+				<p class="lad-progress-label"></p>
+				<div class="lad-bar"><div class="lad-bar-fill"></div></div>
+			</div>
+
 			<hr />
 
 			<h2><?php esc_html_e( 'Geocoding tool', 'locate-a-doctor' ); ?></h2>
 			<p>
-				<?php
-				printf(
-					/* translators: %d: number of doctors */
-					esc_html__( '%d published doctors still need map coordinates.', 'locate-a-doctor' ),
-					(int) $missing
-				);
-				?>
+				<span id="lad-missing-count"><?php echo (int) $missing; ?></span>
+				<?php esc_html_e( 'published doctors still need map coordinates.', 'locate-a-doctor' ); ?>
 			</p>
-			<?php if ( $missing > 0 ) : ?>
-				<form method="post">
-					<?php wp_nonce_field( 'lad_geocode', 'lad_geocode_nonce' ); ?>
-					<?php
-					submit_button(
-						sprintf(
-							/* translators: %d: batch size */
-							__( 'Geocode next %d doctors', 'locate-a-doctor' ),
-							self::GEOCODE_BATCH
-						),
-						'secondary',
-						'lad_geocode_submit',
-						false
-					);
-					?>
-					<span class="description" style="margin-left:8px">
-						<?php esc_html_e( 'On the free OpenStreetMap service this takes about a second per doctor, so a batch can take up to a minute — please wait for the page to reload, then click again until none remain. (With a Google Maps key set, it is near-instant.)', 'locate-a-doctor' ); ?>
-					</span>
-				</form>
-			<?php else : ?>
-				<p><strong><?php esc_html_e( 'All doctors have coordinates. 🎉', 'locate-a-doctor' ); ?></strong></p>
-			<?php endif; ?>
+			<p>
+				<button type="button" id="lad-geocode-start" class="button button-secondary"<?php disabled( 0, $missing ); ?>>
+					<?php esc_html_e( 'Geocode all remaining', 'locate-a-doctor' ); ?>
+				</button>
+				<span class="description" style="margin-left:8px">
+					<?php esc_html_e( 'On free OpenStreetMap this runs at about one doctor per second and continues on its own — leave the page open. (With a Google Maps key set, it is near-instant.)', 'locate-a-doctor' ); ?>
+				</span>
+			</p>
+			<div id="lad-geocode-progress" class="lad-progress" style="display:none;">
+				<p class="lad-progress-label"></p>
+				<div class="lad-bar"><div class="lad-bar-fill"></div></div>
+			</div>
+
+			<style>
+				.lad-progress { max-width: 520px; margin: 12px 0; }
+				.lad-progress .lad-bar { background: #e5e5e5; border-radius: 6px; height: 16px; overflow: hidden; }
+				.lad-progress .lad-bar-fill { background: #2271b1; height: 100%; width: 0; transition: width .2s ease; }
+				.lad-progress-label { margin: 0 0 6px; font-weight: 600; }
+			</style>
 		</div>
 		<?php
 	}
