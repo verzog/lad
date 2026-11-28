@@ -44,21 +44,21 @@ $lad_website = $lad_get( 'website' );
 $lad_lat     = $lad_get( 'latitude' );
 $lad_lng     = $lad_get( 'longitude' );
 
-// Prefer the single address line (e.g. the iMIS GeocodeAddress, which already
-// includes the suburb and postcode). Only build one from the separate parts
-// when there is no address line, so the address is never doubled up.
-$lad_address = $lad_get( 'address' );
-if ( '' === $lad_address ) {
-	$lad_address = implode(
-		', ',
-		array_filter(
-			array(
-				$lad_get( 'suburb' ),
-				$lad_get( 'state' ),
-				$lad_get( 'postcode' ),
-			)
-		)
-	);
+// Build the address line from the parts, but skip any part already contained
+// in what we have so far. A street-only address (admin entry or the standard
+// CSV) keeps its suburb/state/postcode; a full address line (e.g. the iMIS
+// GeocodeAddress, which already includes them) is not doubled up.
+$lad_address = '';
+$lad_seen    = '';
+foreach ( array( $lad_get( 'address' ), $lad_get( 'suburb' ), $lad_get( 'state' ), $lad_get( 'postcode' ) ) as $lad_part ) {
+	if ( '' === $lad_part ) {
+		continue;
+	}
+	if ( '' !== $lad_seen && false !== stripos( $lad_seen, $lad_part ) ) {
+		continue;
+	}
+	$lad_address = ( '' === $lad_address ) ? $lad_part : $lad_address . ', ' . $lad_part;
+	$lad_seen   .= ' ' . $lad_part;
 }
 
 $lad_terms = get_the_terms( $lad_id, LAD_CPT::TAXONOMY );
@@ -126,7 +126,7 @@ $lad_has_coords = ( is_numeric( $lad_lat ) && is_numeric( $lad_lng ) && '' !== $
 		</div>
 	</div>
 
-	<?php if ( '' !== trim( wp_strip_all_tags( $lad_bio ) ) ) : ?>
+	<?php if ( '' !== trim( $lad_bio ) ) : ?>
 		<div style="margin:1.5rem 0;"><?php echo wp_kses_post( $lad_bio ); ?></div>
 	<?php endif; ?>
 
