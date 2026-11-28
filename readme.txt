@@ -77,6 +77,11 @@ Because the export already has Latitude/Longitude, no geocoding is needed.
   map (the embedded map stays OpenStreetMap), for visitors who prefer Google
   Maps for directions.
 
+= 1.7.1 =
+* The directory list now follows the map: it shows the doctors currently in
+  view and updates as you zoom or pan, instead of one very long list. Doctors
+  without map coordinates are always listed (they can't be placed on the map).
+
 = 1.7.0 =
 * Redesigned the doctor profile page into a branded card: a photo/clinic/
   accreditation header with "Back to search", "Share profile" and "Send
