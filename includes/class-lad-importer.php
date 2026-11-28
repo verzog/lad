@@ -482,6 +482,12 @@ class LAD_Importer {
 				continue;
 			}
 			$value = $row[ $key ];
+			// Never wipe already-computed coordinates with a blank: a CSV usually
+			// has no latitude/longitude column, so the plugin geocodes them — don't
+			// let a re-import of that CSV erase the coordinates it filled in.
+			if ( ( 'latitude' === $key || 'longitude' === $key ) && '' === trim( (string) $value ) ) {
+				continue;
+			}
 			if ( 'email' === $field['type'] ) {
 				$value = sanitize_email( $value );
 			} elseif ( 'url' === $field['type'] ) {
