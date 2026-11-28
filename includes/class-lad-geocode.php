@@ -44,15 +44,29 @@ class LAD_Geocode {
 	public static function build_address( $post_id ) {
 		$p = LAD_Meta::PREFIX;
 
-		return self::assemble(
-			array(
-				get_post_meta( $post_id, $p . 'address', true ),
-				get_post_meta( $post_id, $p . 'suburb', true ),
-				get_post_meta( $post_id, $p . 'state', true ),
-				get_post_meta( $post_id, $p . 'postcode', true ),
-				self::country_name( get_post_meta( $post_id, $p . 'region', true ) ),
-			)
-		);
+		$address  = trim( (string) get_post_meta( $post_id, $p . 'address', true ) );
+		$suburb   = trim( (string) get_post_meta( $post_id, $p . 'suburb', true ) );
+		$state    = trim( (string) get_post_meta( $post_id, $p . 'state', true ) );
+		$postcode = trim( (string) get_post_meta( $post_id, $p . 'postcode', true ) );
+		$country  = self::country_name( get_post_meta( $post_id, $p . 'region', true ) );
+
+		// When the address line already contains the postcode, treat it as a
+		// complete formatted address (e.g. the iMIS GeocodeAddress) and use it
+		// as-is, adding only the country if it isn't already there — appending the
+		// suburb/state/postcode again would duplicate them and make the lookup
+		// fail. The postcode (a distinctive token) is the signal, rather than a
+		// substring test on the suburb or state, which could wrongly match a street
+		// name (e.g. suburb "Newtown" inside "1 Newtown Road"). Otherwise the
+		// address is a bare street, so build the full address from the parts.
+		if ( '' !== $address && '' !== $postcode && false !== strpos( $address, $postcode ) ) {
+			$parts = array( $address );
+			if ( '' !== $country && false === stripos( $address, $country ) ) {
+				$parts[] = $country;
+			}
+			return implode( ', ', $parts );
+		}
+
+		return implode( ', ', array_filter( array( $address, $suburb, $state, $postcode, $country ) ) );
 	}
 
 	/**
@@ -66,12 +80,15 @@ class LAD_Geocode {
 	public static function build_locality( $post_id ) {
 		$p = LAD_Meta::PREFIX;
 
-		return self::assemble(
-			array(
-				get_post_meta( $post_id, $p . 'suburb', true ),
-				get_post_meta( $post_id, $p . 'state', true ),
-				get_post_meta( $post_id, $p . 'postcode', true ),
-				self::country_name( get_post_meta( $post_id, $p . 'region', true ) ),
+		return implode(
+			', ',
+			array_filter(
+				array(
+					trim( (string) get_post_meta( $post_id, $p . 'suburb', true ) ),
+					trim( (string) get_post_meta( $post_id, $p . 'state', true ) ),
+					trim( (string) get_post_meta( $post_id, $p . 'postcode', true ) ),
+					self::country_name( get_post_meta( $post_id, $p . 'region', true ) ),
+				)
 			)
 		);
 	}
@@ -89,32 +106,6 @@ class LAD_Geocode {
 		}
 		$upper = strtoupper( $region );
 		return ( 'NZ' === $upper ) ? 'New Zealand' : ( ( 'AU' === $upper ) ? 'Australia' : $region );
-	}
-
-	/**
-	 * Join address parts with commas, skipping any part already contained in what
-	 * has been added so far. This stops a full address line (e.g. the iMIS
-	 * GeocodeAddress, which already includes the suburb, state and postcode) from
-	 * being repeated — the duplication confuses the geocoder and causes misses.
-	 *
-	 * @param array<int, string> $parts The ordered address parts.
-	 * @return string
-	 */
-	private static function assemble( $parts ) {
-		$out  = '';
-		$seen = '';
-		foreach ( $parts as $part ) {
-			$part = trim( (string) $part );
-			if ( '' === $part ) {
-				continue;
-			}
-			if ( '' !== $seen && false !== stripos( $seen, $part ) ) {
-				continue;
-			}
-			$out   = ( '' === $out ) ? $part : $out . ', ' . $part;
-			$seen .= ' ' . $part;
-		}
-		return $out;
 	}
 
 	/**
