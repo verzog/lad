@@ -68,22 +68,35 @@ class LAD_Geocode {
 		$postcode = trim( (string) get_post_meta( $post_id, $p . 'postcode', true ) );
 		$country  = self::country_name( get_post_meta( $post_id, $p . 'region', true ) );
 
-		// When the address line already contains the postcode, treat it as a
-		// complete formatted address (e.g. the iMIS GeocodeAddress) and use it
-		// as-is, adding only the country if it isn't already there — appending the
-		// suburb/state/postcode again would duplicate them and make the lookup
-		// fail. The postcode (a distinctive token) is the signal, rather than a
-		// substring test on the suburb or state, which could wrongly match a street
-		// name (e.g. suburb "Newtown" inside "1 Newtown Road"). Otherwise the
-		// address is a bare street, so build the full address from the parts.
-		if ( '' !== $address && '' !== $postcode && false !== strpos( $address, $postcode ) ) {
-			$parts = array( $address );
-			if ( '' !== $country && false === stripos( $address, $country ) ) {
-				$parts[] = $country;
+		if ( '' !== $address ) {
+			// If the address line *ends with* its own country, it is a complete
+			// formatted address (the iMIS GeocodeAddress) — trust it as-is and add
+			// nothing. Appending the separate suburb/state/postcode/region can
+			// introduce a conflicting locality that makes the lookup fail: e.g. a
+			// mis-set region tacking the wrong country onto an otherwise valid
+			// address, or a postcode field that disagrees with the one in the line.
+			// The country must be the trailing component (not just anywhere), so a
+			// street named "10 Australia Avenue" isn't mistaken for a full address.
+			$tail = strtolower( rtrim( $address, " \t\n\r\0\x0B.," ) );
+			if ( str_ends_with( $tail, 'australia' ) || str_ends_with( $tail, 'new zealand' ) ) {
+				return $address;
 			}
-			return implode( ', ', $parts );
+
+			// Otherwise, when the address line already contains the postcode, treat
+			// it as complete and use it as-is, adding only the country if it isn't
+			// there. The postcode (a distinctive token) is the signal, rather than a
+			// substring test on the suburb/state, which could wrongly match a street
+			// name (e.g. suburb "Newtown" inside "1 Newtown Road").
+			if ( '' !== $postcode && false !== strpos( $address, $postcode ) ) {
+				$parts = array( $address );
+				if ( '' !== $country && false === stripos( $address, $country ) ) {
+					$parts[] = $country;
+				}
+				return implode( ', ', $parts );
+			}
 		}
 
+		// A bare street (or no address line) — build the full address from the parts.
 		return implode( ', ', array_filter( array( $address, $suburb, $state, $postcode, $country ) ) );
 	}
 

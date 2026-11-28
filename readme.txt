@@ -4,7 +4,7 @@ Tags: map, directory, doctors, leaflet, locator
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.8.2
+Stable tag: 1.8.3
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -71,6 +71,14 @@ columns. These headers are recognised automatically:
 Because the export already has Latitude/Longitude, no geocoding is needed.
 
 == Changelog ==
+
+= 1.8.3 =
+* More robust geocoding: when an imported address already names its country
+  (e.g. the iMIS GeocodeAddress), it is now used exactly as given instead of
+  having the separate region/state/postcode appended. That stops a mis-set
+  region or a mismatched postcode from turning a valid address into an
+  impossible, conflicting query — a few addresses that previously failed now
+  resolve.
 
 = 1.8.2 =
 * Geocoding diagnostics: the Import / Geocode page now lists the doctors whose
