@@ -50,6 +50,7 @@ class LAD_Single {
 		// drifts from the live page; it redraws when the doctor is saved.
 		add_action( 'add_meta_boxes_' . LAD_CPT::POST_TYPE, array( $this, 'add_preview_box' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_admin_assets' ) );
+		add_action( 'wp_ajax_lad_preview_card', array( $this, 'ajax_preview' ) );
 	}
 
 	/**
@@ -119,51 +120,102 @@ class LAD_Single {
 				. 'text-align:center;color:#442980}'
 				. '.lad-admin-preview .lad-profile{margin:.5rem auto}'
 		);
+
+		// The block editor persists classic meta boxes on save but does not
+		// re-render their HTML, so this script re-fetches the card once a save has
+		// finished. The classic editor reloads the whole page on save, so the
+		// script simply does nothing there (it checks for the block-editor stores).
+		$post = get_post();
+		wp_enqueue_script( 'lad-admin-preview', LAD_URL . 'assets/js/admin-preview.js', array(), LAD_VERSION, true );
+		wp_localize_script(
+			'lad-admin-preview',
+			'LAD_PREVIEW',
+			array(
+				'ajaxUrl' => admin_url( 'admin-ajax.php' ),
+				'nonce'   => wp_create_nonce( 'lad_preview' ),
+				'postId'  => $post ? (int) $post->ID : 0,
+			)
+		);
 	}
 
 	/**
-	 * Draw the finished profile card inside the edit screen, from the doctor's
-	 * saved values. The public template prints no name (the theme does), so the
-	 * name is shown here above the card to complete the preview.
+	 * Draw the "Profile preview" box. The inner card is swapped in place by
+	 * assets/js/admin-preview.js after a block-editor save, so it sits in its own
+	 * container the script can target.
 	 *
 	 * @param WP_Post $post The doctor being edited.
 	 * @return void
 	 */
 	public function render_preview_box( $post ) {
+		echo '<div id="lad-admin-preview" class="lad-admin-preview">';
+		// Built entirely from escaped template output (see preview_card_html()).
+		echo $this->preview_card_html( (int) $post->ID ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		echo '</div>';
+	}
+
+	/**
+	 * Re-render the preview card for a doctor, for the admin-ajax refresh after a
+	 * save. Only a user who can edit that doctor may read it.
+	 *
+	 * @return void
+	 */
+	public function ajax_preview() {
+		check_ajax_referer( 'lad_preview', 'nonce' );
+
+		$post_id = isset( $_POST['post'] ) ? absint( wp_unslash( $_POST['post'] ) ) : 0;
+		if ( 0 === $post_id || ! current_user_can( 'edit_post', $post_id ) ) {
+			wp_send_json_error();
+		}
+
+		wp_send_json_success( array( 'html' => $this->preview_card_html( $post_id ) ) );
+	}
+
+	/**
+	 * Build the finished profile card for a doctor from its saved values, for the
+	 * edit-screen preview. The public template prints no name (the theme does), so
+	 * the name is added above the card here to complete the preview.
+	 *
+	 * @param int $post_id The doctor post ID.
+	 * @return string The card HTML (each value escaped by the shared template).
+	 */
+	private function preview_card_html( $post_id ) {
+		$post = get_post( $post_id );
+		if ( ! $post instanceof WP_Post ) {
+			return '';
+		}
 		if ( 'auto-draft' === $post->post_status ) {
-			printf(
-				'<p class="lad-admin-preview__hint">%s</p>',
-				esc_html__( 'Fill in the details and save a draft to preview the finished profile.', 'locate-a-doctor' )
-			);
-			return;
+			return '<p class="lad-admin-preview__hint">'
+				. esc_html__( 'Fill in the details and save a draft to preview the finished profile.', 'locate-a-doctor' )
+				. '</p>';
 		}
 
 		$template = LAD_DIR . 'templates/single-lad-doctor.php';
 		if ( ! file_exists( $template ) ) {
-			return;
+			return '';
 		}
 
-		// Render the bio (post content) the way the front end does, without
-		// re-entering our own the_content filter (it ignores admin requests).
-		$GLOBALS['lad_profile_bio'] = wpautop( do_blocks( (string) $post->post_content ) );
+		// Render the bio exactly as the public page does — through the_content
+		// (shortcodes, embeds, wpautop), not a partial pipeline. Our own wrapper is
+		// hooked to the_content too, but returns early off the front end, so this
+		// does not recurse.
+		$GLOBALS['lad_profile_bio'] = apply_filters( 'the_content', (string) $post->post_content );
 
 		// There is no loop on the edit screen, so tell the template which doctor to
 		// read (it falls back to get_the_ID() on the front end).
-		$GLOBALS['lad_preview_post_id'] = (int) $post->ID;
+		$GLOBALS['lad_preview_post_id'] = (int) $post_id;
 
-		echo '<div class="lad-admin-preview">';
-		printf(
-			'<p class="lad-admin-preview__hint">%s</p>',
-			esc_html__( 'This is how the public profile will look. Save the doctor to refresh it.', 'locate-a-doctor' )
-		);
-		printf(
-			'<h2 class="lad-admin-preview__name">%s</h2>',
-			esc_html( get_the_title( $post->ID ) )
-		);
+		$html  = '<p class="lad-admin-preview__hint">'
+			. esc_html__( 'This is how the public profile will look. Save the doctor to refresh it.', 'locate-a-doctor' )
+			. '</p>';
+		$html .= '<h2 class="lad-admin-preview__name">' . esc_html( get_the_title( $post_id ) ) . '</h2>';
+
+		ob_start();
 		include $template;
-		echo '</div>';
+		$html .= (string) ob_get_clean();
 
 		unset( $GLOBALS['lad_profile_bio'], $GLOBALS['lad_preview_post_id'] );
+
+		return $html;
 	}
 
 	/**
