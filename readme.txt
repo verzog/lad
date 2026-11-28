@@ -4,7 +4,7 @@ Tags: map, directory, doctors, leaflet, locator
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.8.3
+Stable tag: 1.9.0
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -71,6 +71,13 @@ columns. These headers are recognised automatically:
 Because the export already has Latitude/Longitude, no geocoding is needed.
 
 == Changelog ==
+
+= 1.9.0 =
+* The doctor edit screen now has a "Profile preview" box that shows the finished
+  public profile card, rendered from the saved details, so someone adding a
+  doctor by hand can see what the page will look like. It uses the same template
+  and styles as the live page (so it can't drift from it) and refreshes when the
+  doctor is saved.
 
 = 1.8.3 =
 * More robust geocoding: when an imported address already names its country
