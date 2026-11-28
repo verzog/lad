@@ -4,7 +4,7 @@ Tags: map, directory, doctors, leaflet, locator
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.8.1
+Stable tag: 1.8.2
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -71,6 +71,14 @@ columns. These headers are recognised automatically:
 Because the export already has Latitude/Longitude, no geocoding is needed.
 
 == Changelog ==
+
+= 1.8.2 =
+* Geocoding diagnostics: the Import / Geocode page now lists the doctors whose
+  address could not be matched, with the reason for each (e.g. Google billing
+  not enabled, or an address that can't be placed), and a per-reason summary.
+* New "Retry failed addresses" button re-attempts just the failed doctors —
+  handy after enabling Google billing or correcting an address — without
+  re-importing the whole file.
 
 = 1.8.1 =
 * Each doctor profile now also has an "Open in Google Maps" link next to the
