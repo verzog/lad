@@ -60,10 +60,25 @@ class LAD_Cleanup {
 	 */
 	public function __construct() {
 		add_action( self::CRON_HOOK, array( $this, 'purge_old_trash' ) );
+		// Also ensure the event exists on every load. Activation alone isn't enough:
+		// WordPress doesn't run the activation hook when a plugin is updated in place,
+		// so an upgraded site would otherwise never schedule the cleanup task.
+		add_action( 'init', array( $this, 'ensure_scheduled' ) );
 	}
 
 	/**
-	 * Schedule the daily purge if it isn't already scheduled. Called on activation.
+	 * Schedule the daily purge if it isn't already scheduled. Idempotent.
+	 *
+	 * @return void
+	 */
+	public function ensure_scheduled() {
+		if ( ! wp_next_scheduled( self::CRON_HOOK ) ) {
+			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', self::CRON_HOOK );
+		}
+	}
+
+	/**
+	 * Schedule the daily purge. Called on activation.
 	 *
 	 * @return void
 	 */

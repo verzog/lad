@@ -211,6 +211,10 @@
 	document.addEventListener( 'DOMContentLoaded', function () {
 		if ( cfg.hasJob ) {
 			runImport();
+		} else if ( cfg.hasReconcile ) {
+			// A reconcile was staged but not finished (e.g. the page was left or the
+			// connection dropped). Offer to resume it — it re-confirms the count.
+			runReconcile();
 		}
 		var btn = document.getElementById( 'lad-geocode-start' );
 		if ( btn ) {

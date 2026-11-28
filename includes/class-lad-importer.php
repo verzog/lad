@@ -62,12 +62,12 @@ class LAD_Importer {
 	private $page_hook = '';
 
 	/**
-	 * The current import run's token, stamped on every doctor touched this run so
-	 * reconcile can tell which records were in the file.
+	 * The post ID of the doctor created/updated by the most recent import_row()
+	 * call, so the step loop can record exactly which records were in the file.
 	 *
-	 * @var string
+	 * @var int
 	 */
-	private $current_run = '';
+	private $last_post_id = 0;
 
 	/**
 	 * Hook registration into WordPress.
@@ -286,9 +286,10 @@ class LAD_Importer {
 				'updated'         => 0,
 				'skipped_optout'  => 0,
 				'skipped_private' => 0,
-				'run_id'          => wp_generate_uuid4(),
 				'reconcile'       => $reconcile,
 				'reconcile_scope' => $scope,
+				'seen_ids'        => array(),
+				'incomplete'      => false,
 			),
 			HOUR_IN_SECONDS
 		);
@@ -324,19 +325,24 @@ class LAD_Importer {
 			);
 		}
 
-		// Stamp every doctor touched this run, so reconcile can tell them apart.
-		$this->current_run = isset( $job['run_id'] ) ? (string) $job['run_id'] : '';
-
 		// Process one stored chunk of rows, then discard it.
 		$next = (int) $job['next'];
 		$rows = get_transient( $this->chunk_key( $next ) );
 		if ( is_array( $rows ) ) {
 			foreach ( $rows as $row ) {
 				$result = $this->import_row( $row );
-				if ( 'created' === $result ) {
-					++$job['created'];
-				} elseif ( 'updated' === $result ) {
-					++$job['updated'];
+				if ( 'created' === $result || 'updated' === $result ) {
+					if ( 'created' === $result ) {
+						++$job['created'];
+					} else {
+						++$job['updated'];
+					}
+					// Record exactly which doctor this row was, so reconcile can
+					// tell the file's records apart without a shared, overwritable
+					// stamp that a concurrent import could change.
+					if ( $this->last_post_id > 0 ) {
+						$job['seen_ids'][] = $this->last_post_id;
+					}
 				} elseif ( 'skipped_optout' === $result ) {
 					++$job['skipped_optout'];
 				} elseif ( 'skipped_private' === $result ) {
@@ -345,6 +351,10 @@ class LAD_Importer {
 			}
 			delete_transient( $this->chunk_key( $next ) );
 			$job['done_rows'] = min( (int) $job['done_rows'] + count( $rows ), (int) $job['total'] );
+		} else {
+			// A chunk's transient has vanished (expired or evicted). Mark the run
+			// incomplete so a reconcile is never staged on a partial import.
+			$job['incomplete'] = true;
 		}
 		$job['next'] = $next + 1;
 		$done        = ( $job['next'] >= (int) $job['chunks'] );
@@ -385,18 +395,29 @@ class LAD_Importer {
 		if ( empty( $job['reconcile'] ) || ! $this->reconcile_enabled() ) {
 			return false;
 		}
-		$run_id = isset( $job['run_id'] ) ? (string) $job['run_id'] : '';
-		if ( '' === $run_id ) {
+
+		// Never reconcile from a partial import: a lost chunk or a short row count
+		// would wrongly treat present doctors as missing and offer them for removal.
+		if ( ! empty( $job['incomplete'] ) || (int) $job['done_rows'] !== (int) $job['total'] ) {
 			return false;
 		}
+
+		$seen = isset( $job['seen_ids'] )
+			? array_values( array_unique( array_map( 'intval', (array) $job['seen_ids'] ) ) )
+			: array();
+		if ( empty( $seen ) ) {
+			// Nothing was imported — don't offer the whole directory for removal.
+			return false;
+		}
+
 		$scope = ( isset( $job['reconcile_scope'] ) && 'all' === $job['reconcile_scope'] ) ? 'all' : 'regions';
 
 		set_transient(
 			$this->reconcile_key(),
 			array(
-				'run_id'  => $run_id,
-				'scope'   => $scope,
-				'regions' => ( 'all' === $scope ) ? array() : $this->regions_for_run( $run_id ),
+				'scope'    => $scope,
+				'regions'  => ( 'all' === $scope ) ? array() : $this->regions_for_ids( $seen ),
+				'seen_ids' => $seen,
 			),
 			HOUR_IN_SECONDS
 		);
@@ -404,24 +425,13 @@ class LAD_Importer {
 	}
 
 	/**
-	 * The distinct regions (AU/NZ/…) among the doctors stamped with a run token,
-	 * i.e. the regions actually present in the imported file.
+	 * The distinct regions (AU/NZ/…) among a set of doctor posts, i.e. the regions
+	 * actually present in the imported file.
 	 *
-	 * @param string $run_id The run token.
+	 * @param int[] $ids The imported doctor post IDs.
 	 * @return string[]
 	 */
-	private function regions_for_run( $run_id ) {
-		$ids = get_posts(
-			array(
-				'post_type'      => LAD_CPT::POST_TYPE,
-				'post_status'    => 'any',
-				'posts_per_page' => -1,
-				'fields'         => 'ids',
-				'meta_key'       => LAD_Meta::PREFIX . 'import_run', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
-				'meta_value'     => $run_id, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
-			)
-		);
-
+	private function regions_for_ids( $ids ) {
 		$regions = array();
 		foreach ( $ids as $id ) {
 			$region = (string) get_post_meta( (int) $id, LAD_Meta::PREFIX . 'region', true );
@@ -488,9 +498,9 @@ class LAD_Importer {
 	 */
 	private function reconcile_candidate_args( $ctx, $limit ) {
 		$p       = LAD_Meta::PREFIX;
-		$run_id  = isset( $ctx['run_id'] ) ? (string) $ctx['run_id'] : '';
 		$scope   = ( isset( $ctx['scope'] ) && 'all' === $ctx['scope'] ) ? 'all' : 'regions';
 		$regions = isset( $ctx['regions'] ) ? (array) $ctx['regions'] : array();
+		$seen    = isset( $ctx['seen_ids'] ) ? array_map( 'intval', (array) $ctx['seen_ids'] ) : array();
 
 		$meta = array(
 			'relation' => 'AND',
@@ -499,19 +509,6 @@ class LAD_Importer {
 				'key'     => $p . 'imis_id',
 				'value'   => '',
 				'compare' => '!=',
-			),
-			// …that were not in this file: no run stamp, or an older run's stamp.
-			array(
-				'relation' => 'OR',
-				array(
-					'key'     => $p . 'import_run',
-					'compare' => 'NOT EXISTS',
-				),
-				array(
-					'key'     => $p . 'import_run',
-					'value'   => $run_id,
-					'compare' => '!=',
-				),
 			),
 		);
 
@@ -525,7 +522,7 @@ class LAD_Importer {
 			);
 		}
 
-		return array(
+		$args = array(
 			'post_type'      => LAD_CPT::POST_TYPE,
 			'post_status'    => 'publish',
 			'posts_per_page' => $limit,
@@ -533,6 +530,15 @@ class LAD_Importer {
 			'no_found_rows'  => false,
 			'meta_query'     => $meta, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
 		);
+
+		// Exclude the doctors that WERE in the imported file, by their exact IDs
+		// captured during that import — immune to any later import changing a
+		// shared stamp.
+		if ( ! empty( $seen ) ) {
+			$args['post__not_in'] = $seen;
+		}
+
+		return $args;
 	}
 
 	/**
@@ -559,7 +565,7 @@ class LAD_Importer {
 		}
 
 		$ctx = get_transient( $this->reconcile_key() );
-		if ( ! is_array( $ctx ) || ! $this->reconcile_enabled() ) {
+		if ( ! is_array( $ctx ) || empty( $ctx['seen_ids'] ) || ! $this->reconcile_enabled() ) {
 			wp_send_json_success( array( 'count' => 0 ) );
 		}
 
@@ -582,7 +588,7 @@ class LAD_Importer {
 		}
 
 		$ctx = get_transient( $this->reconcile_key() );
-		if ( ! is_array( $ctx ) || ! $this->reconcile_enabled() ) {
+		if ( ! is_array( $ctx ) || empty( $ctx['seen_ids'] ) || ! $this->reconcile_enabled() ) {
 			delete_transient( $this->reconcile_key() );
 			wp_send_json_success(
 				array(
@@ -628,11 +634,12 @@ class LAD_Importer {
 			'lad-admin-import',
 			'LAD_ADMIN',
 			array(
-				'ajaxUrl' => admin_url( 'admin-ajax.php' ),
-				'nonce'   => wp_create_nonce( 'lad_ajax' ),
-				'hasJob'  => (bool) get_transient( $this->job_key() ),
-				'missing' => $this->count_missing_coords(),
-				'i18n'    => array(
+				'ajaxUrl'      => admin_url( 'admin-ajax.php' ),
+				'nonce'        => wp_create_nonce( 'lad_ajax' ),
+				'hasJob'       => (bool) get_transient( $this->job_key() ),
+				'hasReconcile' => ( $this->reconcile_enabled() && (bool) get_transient( $this->reconcile_key() ) ),
+				'missing'      => $this->count_missing_coords(),
+				'i18n'         => array(
 					/* translators: 1: rows done, 2: total rows */
 					'importing'        => __( 'Importing… %1$s of %2$s doctors.', 'locate-a-doctor' ),
 					/* translators: 1: created, 2: updated, 3: skipped */
@@ -734,6 +741,10 @@ class LAD_Importer {
 			return 'skipped';
 		}
 
+		// Record the post this row created/updated, so the import step can capture
+		// the exact set of records that were in the file (for reconcile).
+		$this->last_post_id = (int) $post_id;
+
 		// Save each standard meta field. The normalised row is keyed by the
 		// plugin's own field keys, so we can read them directly.
 		$p = LAD_Meta::PREFIX;
@@ -767,12 +778,6 @@ class LAD_Importer {
 		// clinics keeps one record (and one pin) per location on re-import.
 		if ( '' !== $row['location_id'] ) {
 			update_post_meta( $post_id, $p . 'location_id', sanitize_text_field( $row['location_id'] ) );
-		}
-
-		// Stamp the current import run, so a later reconcile can tell which
-		// doctors were in this file and which (opt-outs, departures) were not.
-		if ( '' !== $this->current_run ) {
-			update_post_meta( $post_id, $p . 'import_run', $this->current_run );
 		}
 
 		// Accreditation -> taxonomy term(s), separated by "|". Only touch the
