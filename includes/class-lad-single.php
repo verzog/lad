@@ -36,22 +36,42 @@ class LAD_Single {
 	 * Hook registration into WordPress.
 	 */
 	public function __construct() {
-		add_filter( 'single_template', array( $this, 'single_template' ) );
+		// Render the profile into the post content, so the active theme's own
+		// header, footer and branding wrap it. This works with block themes
+		// (which have no header.php/footer.php for the old single_template
+		// takeover to pair with) as well as classic themes. Priority 20 runs
+		// after wpautop/do_blocks, so the stored bio arrives fully rendered.
+		add_filter( 'the_content', array( $this, 'render_profile' ), 20 );
 	}
 
 	/**
-	 * Use the plugin's profile template for a doctor's individual page.
+	 * Replace a doctor's post content with the full profile layout.
 	 *
-	 * @param string $template The template the theme resolved.
+	 * Only the main doctor post on its own page is touched; every other use of
+	 * the_content (archives, other queries, other post types) is left alone.
+	 *
+	 * @param string $content The post content (the doctor's bio), already rendered.
 	 * @return string
 	 */
-	public function single_template( $template ) {
-		if ( is_singular( LAD_CPT::POST_TYPE ) ) {
-			$custom = LAD_DIR . 'templates/single-lad-doctor.php';
-			if ( file_exists( $custom ) ) {
-				return $custom;
-			}
+	public function render_profile( $content ) {
+		if ( ! is_singular( LAD_CPT::POST_TYPE ) || ! is_main_query() ) {
+			return $content;
 		}
-		return $template;
+		if ( get_the_ID() !== get_queried_object_id() ) {
+			return $content;
+		}
+
+		$template = LAD_DIR . 'templates/single-lad-doctor.php';
+		if ( ! file_exists( $template ) ) {
+			return $content;
+		}
+
+		// The template reads the rendered bio from this global.
+		$GLOBALS['lad_profile_bio'] = $content;
+		ob_start();
+		include $template;
+		unset( $GLOBALS['lad_profile_bio'] );
+
+		return (string) ob_get_clean();
 	}
 }

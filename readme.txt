@@ -4,7 +4,7 @@ Tags: map, directory, doctors, leaflet, locator
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.6.0
+Stable tag: 1.6.1
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -71,6 +71,15 @@ columns. These headers are recognised automatically:
 Because the export already has Latitude/Longitude, no geocoding is needed.
 
 == Changelog ==
+
+= 1.6.1 =
+* The doctor profile page now renders inside the active theme, so it keeps the
+  site's header, footer and branding instead of falling back to a bare,
+  unstyled layout on block (full-site-editing) themes.
+* The address line no longer repeats the suburb and postcode when the imported
+  address already contains them (e.g. the iMIS GeocodeAddress).
+* A doctor without map coordinates yet now shows a "View location on a map"
+  link from the address, instead of no map at all.
 
 = 1.6.0 =
 * Multiple practice locations: a doctor who works at several clinics can now
