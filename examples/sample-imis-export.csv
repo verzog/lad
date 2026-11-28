@@ -1,0 +1,4 @@
+AddressNumber,Latitude,Longitude,AddressNumber1,AddressNumber2,City,Company,Country,County,Email,FullAddress,Website,iMISID,LongLatAddress,FirstName,LastName,Work Phone,postcode
+1,-33.8915,151.2767,12 Beach Road,Suite 2,Bondi,Sunshine Skin Clinic,Australia,NSW,jane@example.com,"12 Beach Road, Suite 2, Bondi NSW 2026",https://example.com/dr-jane-smith,10001,"12 Beach Road, Bondi NSW 2026",Jane,Smith,02 9000 0000,2026
+1,-27.4705,153.0260,88 Queen Street,,Brisbane,Southside Medical,Australia,QLD,john@example.com,"88 Queen Street, Brisbane QLD 4000",https://example.com/dr-john-lee,10002,"88 Queen Street, Brisbane QLD 4000",John,Lee,07 3000 0000,4000
+1,-36.8485,174.7633,5 Quay Street,,Auckland,Harbour Health,New Zealand,,aroha@example.com,"5 Quay Street, Auckland 1010",https://example.com/dr-aroha-williams,10003,"5 Quay Street, Auckland 1010",Aroha,Williams,09 300 0000,1010

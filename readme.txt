@@ -1,0 +1,101 @@
+=== Locate a Doctor ===
+Contributors: skincancercollege
+Tags: map, directory, doctors, leaflet, locator
+Requires at least: 6.4
+Tested up to: 6.7
+Requires PHP: 8.1
+Stable tag: 1.0.0
+License: GPLv2 or later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
+
+A searchable map directory of doctors — map pins, clustering, filtering, grid/list view, and "find doctors near me". No API key required.
+
+== Description ==
+
+This plugin recreates a "Locate a Doctor" tool in WordPress. Doctors are stored
+as their own kind of record (a "Doctor" custom post type) that you edit in the
+WordPress admin. On the front end, a shortcode or block shows:
+
+* An interactive map (OpenStreetMap via Leaflet) with a pin for each doctor.
+* Pins that cluster together when zoomed out.
+* A search box (name, suburb, postcode) and an accreditation filter.
+* A grid/list toggle.
+* A "Use my location" button that sorts doctors by distance from the visitor.
+
+It uses OpenStreetMap, so **no Google Maps API key and no billing are required**.
+If you later add a Google Maps API key on the settings page, the plugin will use
+Google for geocoding addresses instead.
+
+== Installation ==
+
+1. In WordPress, go to Plugins → Add New → Upload Plugin, choose the plugin ZIP,
+   and click Install Now, then Activate.
+2. Go to Doctors → Import / Geocode and upload your CSV of doctors
+   (see sample-doctors.csv for the column format). Only "name" is required.
+3. If your CSV had no latitude/longitude columns, use the Geocoding tool on that
+   same page to look up coordinates from the addresses (click the button until
+   none remain).
+4. Create or edit a page and add the shortcode `[locate_a_doctor]`
+   (or the "Locate a Doctor Map" block). To show one region only, use
+   `[locate_a_doctor region="AU"]` or `[locate_a_doctor region="NZ"]`.
+
+== Shortcode attributes ==
+
+* `region` — "AU", "NZ", or empty for all doctors. Default: empty.
+* `height` — map height in pixels. Default: 520.
+
+Example: `[locate_a_doctor region="AU" height="600"]`
+
+== CSV columns ==
+
+name, clinic, address, suburb, state, postcode, region, phone, email, website,
+accreditation, latitude, longitude, photo_url, bio
+
+* `region` should be AU or NZ.
+* `accreditation` can list several, separated by a | (pipe) character.
+* `latitude`/`longitude` are optional — if blank, use the Geocoding tool.
+* `photo_url` is optional — if set, the image is imported as the doctor's photo.
+
+== iMIS Smart Maps export ==
+
+You can import the CSV from the iMIS Smart Maps query directly, without renaming
+columns. These headers are recognised automatically:
+
+* FirstName + LastName -> doctor name (the card title)
+* Company -> clinic
+* AddressNumber1 + AddressNumber2 (or FullAddress) -> address
+* City -> suburb, County -> state, Country -> region (AU/NZ)
+* Email, Website, Latitude, Longitude -> as-is
+* iMISID -> stable key used to match rows on re-import
+
+Because the export already has Latitude/Longitude, no geocoding is needed.
+
+== Changelog ==
+
+= 1.3.1 =
+* Geocoding batch size raised to 50 per click, with the request time limit
+  lifted so large batches don't time out.
+
+= 1.3.0 =
+* Consent: a doctor with an OptOut column set to a true value (1/true/yes) is
+  never published. Skipped rows are counted in the import result.
+
+= 1.2.0 =
+* Privacy safeguard: if the CSV has an address_type / address_purpose column,
+  only practice/work addresses are imported; home/personal rows are skipped
+  and counted. Added a privacy note to the import screen.
+* Fixed: imports that derive the name from FirstName + LastName (no "name"
+  column) are no longer skipped.
+
+= 1.1.1 =
+* Importer now tolerates spaces in column headers (e.g. "Work Phone" is read
+  the same as "WorkPhone"). Added postcode and Work Phone to the sample export.
+
+= 1.1.0 =
+* Importer now recognises iMIS Smart Maps export column names directly
+  (FirstName/LastName, Company, City, County, Country, AddressNumber1/2,
+  FullAddress, iMISID). Re-imports match on iMISID first.
+
+= 1.0.0 =
+* First release: Doctor post type, CSV importer, address geocoding
+  (OpenStreetMap or Google), REST endpoint, shortcode, and block.

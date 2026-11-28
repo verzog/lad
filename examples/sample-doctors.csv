@@ -1,0 +1,4 @@
+name,clinic,address,suburb,state,postcode,region,phone,email,website,accreditation,latitude,longitude,photo_url
+Dr Jane Smith,Sunshine Skin Clinic,12 Beach Road,Bondi,NSW,2026,AU,02 9000 0000,jane@example.com,https://example.com/dr-jane-smith,Accredited Skin Cancer Doctor,,,
+Dr John Lee,Southside Medical,88 Queen Street,Brisbane,QLD,4000,AU,07 3000 0000,john@example.com,https://example.com/dr-john-lee,Accredited Skin Cancer Doctor|Dermoscopy,,,
+Dr Aroha Williams,Harbour Health,5 Quay Street,Auckland,,1010,NZ,09 300 0000,aroha@example.com,https://example.com/dr-aroha-williams,Accredited Skin Cancer Doctor,,,

@@ -1,0 +1,246 @@
+/**
+ * Locate a Doctor — front-end styles.
+ *
+ * Colours are defined as variables up top so you can match your site's brand
+ * by editing just these few lines.
+ */
+.lad-app {
+	--lad-primary: #482b86;   /* SCCA purple */
+	--lad-accent: #ff772e;    /* orange */
+	--lad-border: #e5e5e5;
+	--lad-text: #333;
+	--lad-muted: #666;
+	--lad-radius: 6px;
+	color: var( --lad-text );
+	font-size: 16px;
+}
+
+/* ---- Controls bar ---- */
+.lad-controls {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+	align-items: center;
+	margin: 0 0 16px;
+}
+
+.lad-search-wrap {
+	flex: 1 1 260px;
+}
+
+.lad-search {
+	width: 100%;
+	padding: 10px 12px;
+	border: 1px solid var( --lad-border );
+	border-radius: var( --lad-radius );
+	font-size: 16px;
+}
+
+.lad-accreditation {
+	padding: 10px 12px;
+	border: 1px solid var( --lad-border );
+	border-radius: var( --lad-radius );
+	font-size: 16px;
+	max-width: 100%;
+}
+
+.lad-near-me,
+.lad-view {
+	padding: 10px 14px;
+	border: 2px solid var( --lad-primary );
+	background: var( --lad-primary );
+	color: #fff;
+	border-radius: var( --lad-radius );
+	cursor: pointer;
+	font-size: 15px;
+	line-height: 1;
+}
+
+.lad-near-me:hover,
+.lad-view:hover {
+	background: #fff;
+	color: var( --lad-primary );
+}
+
+.lad-view-toggle {
+	display: inline-flex;
+	gap: 4px;
+}
+
+.lad-view[aria-pressed='false'] {
+	background: #fff;
+	color: var( --lad-primary );
+}
+
+.lad-status {
+	margin: 0 0 12px;
+	color: var( --lad-muted );
+	font-size: 14px;
+}
+
+/* ---- Layout: map + results ---- */
+.lad-layout {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 20px;
+	align-items: start;
+}
+
+.lad-map {
+	width: 100%;
+	min-height: 360px;
+	border-radius: var( --lad-radius );
+	overflow: hidden;
+	border: 1px solid var( --lad-border );
+	position: sticky;
+	top: 20px;
+}
+
+.lad-results {
+	max-height: 70vh;
+	overflow-y: auto;
+	padding-right: 6px;
+}
+
+/* Grid view: cards side by side. List view: full-width rows. */
+.lad-results.lad-view-grid {
+	display: grid;
+	grid-template-columns: repeat( 2, 1fr );
+	gap: 16px;
+}
+
+.lad-results.lad-view-list {
+	display: flex;
+	flex-direction: column;
+	gap: 0;
+}
+
+/* ---- Cards ---- */
+.lad-card {
+	border: 1px solid var( --lad-border );
+	border-radius: var( --lad-radius );
+	padding: 14px;
+	background: #fff;
+	cursor: pointer;
+	transition: box-shadow 0.15s ease, border-color 0.15s ease;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.lad-card:hover,
+.lad-card:focus {
+	box-shadow: 0 2px 14px rgba( 0, 0, 0, 0.12 );
+	border-color: var( --lad-primary );
+	outline: none;
+}
+
+.lad-view-list .lad-card {
+	flex-direction: row;
+	align-items: flex-start;
+	border-radius: 0;
+	border-left: 0;
+	border-right: 0;
+	border-top: 0;
+}
+
+.lad-card-photo {
+	width: 100%;
+	max-height: 160px;
+	object-fit: cover;
+	border-radius: var( --lad-radius );
+}
+
+.lad-view-list .lad-card-photo {
+	width: 90px;
+	height: 90px;
+	flex: 0 0 90px;
+}
+
+.lad-card-name {
+	margin: 0;
+	font-size: 18px;
+	color: var( --lad-primary );
+}
+
+.lad-card-clinic {
+	font-weight: 600;
+}
+
+.lad-card-addr {
+	color: var( --lad-muted );
+	font-size: 14px;
+}
+
+.lad-card-distance {
+	font-size: 13px;
+	font-weight: 600;
+	color: var( --lad-accent );
+}
+
+.lad-badges {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.lad-badge {
+	display: inline-block;
+	background: #f1eef8;
+	color: var( --lad-primary );
+	border-radius: 999px;
+	padding: 2px 10px;
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.lad-card-meta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 14px;
+	margin-top: 4px;
+	font-size: 14px;
+}
+
+.lad-card-meta a {
+	color: var( --lad-primary );
+	text-decoration: none;
+	font-weight: 600;
+}
+
+.lad-card-meta a:hover {
+	text-decoration: underline;
+}
+
+.lad-no-results {
+	color: var( --lad-muted );
+	padding: 20px 0;
+}
+
+.lad-popup strong {
+	color: var( --lad-primary );
+}
+
+.lad-popup-addr {
+	color: var( --lad-muted );
+	margin: 2px 0 4px;
+}
+
+/* ---- Responsive: stack on small screens ---- */
+@media ( max-width: 782px ) {
+	.lad-layout {
+		grid-template-columns: 1fr;
+	}
+	.lad-map {
+		position: relative;
+		top: 0;
+		order: -1;
+	}
+	.lad-results.lad-view-grid {
+		grid-template-columns: 1fr;
+	}
+	.lad-results {
+		max-height: none;
+		overflow: visible;
+	}
+}
