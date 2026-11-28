@@ -124,23 +124,44 @@ class LAD_Geocode {
 	 * @return bool True if coordinates were found and saved.
 	 */
 	public static function geocode_post( $post_id ) {
-		// Try the full street address first; if it can't be matched, fall back to a
-		// suburb-level lookup so the pin still lands in the right town.
+		$p = LAD_Meta::PREFIX;
+
+		// Try the full street address first.
 		$queries = array();
 		$full    = self::build_address( $post_id );
 		if ( '' !== $full ) {
 			$queries[] = $full;
 		}
-		$locality = self::build_locality( $post_id );
-		if ( '' !== $locality && ! in_array( $locality, $queries, true ) ) {
-			$queries[] = $locality;
+
+		// Fall back to a suburb-level lookup only when there is something more
+		// specific than a state/country to anchor it — a suburb or a postcode.
+		// Without one, build_locality() would be just "Australia"/"New Zealand",
+		// and saving a whole country's centre as the doctor's location (and marking
+		// it matched, so it is never retried) is worse than leaving it unmatched.
+		$suburb   = trim( (string) get_post_meta( $post_id, $p . 'suburb', true ) );
+		$postcode = trim( (string) get_post_meta( $post_id, $p . 'postcode', true ) );
+		if ( '' !== $suburb || '' !== $postcode ) {
+			$locality = self::build_locality( $post_id );
+			if ( '' !== $locality && ! in_array( $locality, $queries, true ) ) {
+				$queries[] = $locality;
+			}
 		}
 
+		$has_google = ( '' !== trim( (string) get_option( 'lad_google_api_key', '' ) ) );
+		$first      = true;
 		foreach ( $queries as $query ) {
+			// Keep at least a second between Nominatim requests — including our own
+			// full-then-fallback pair — to honour its 1-request-per-second policy.
+			// Google has no such limit, so don't slow it down.
+			if ( ! $first && ! $has_google ) {
+				sleep( 1 );
+			}
+			$first = false;
+
 			$coords = self::geocode_address( $query );
 			if ( $coords ) {
-				update_post_meta( $post_id, LAD_Meta::PREFIX . 'latitude', (string) $coords['lat'] );
-				update_post_meta( $post_id, LAD_Meta::PREFIX . 'longitude', (string) $coords['lng'] );
+				update_post_meta( $post_id, $p . 'latitude', (string) $coords['lat'] );
+				update_post_meta( $post_id, $p . 'longitude', (string) $coords['lng'] );
 				return true;
 			}
 		}
