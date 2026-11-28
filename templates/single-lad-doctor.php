@@ -18,9 +18,9 @@
  * Single doctor profile layout.
  *
  * Rendered inside the active theme's content by LAD_Single::render_profile(),
- * so the theme's own header, footer and branding wrap it. The doctor's name is
- * shown by the theme as the post title, so it is not repeated here. The bio
- * (the post content) is passed in via $GLOBALS['lad_profile_bio'].
+ * so the theme's header, footer and branding wrap it. The doctor's name is shown
+ * by the theme as the post title; the bio (post content) arrives via
+ * $GLOBALS['lad_profile_bio'].
  *
  * @package    LocateADoctor
  * @copyright  2026 Vernon Spain
@@ -44,21 +44,22 @@ $lad_website = $lad_get( 'website' );
 $lad_lat     = $lad_get( 'latitude' );
 $lad_lng     = $lad_get( 'longitude' );
 
-// Build the address line from the parts, but skip any part already contained
-// in what we have so far. A street-only address (admin entry or the standard
-// CSV) keeps its suburb/state/postcode; a full address line (e.g. the iMIS
-// GeocodeAddress, which already includes them) is not doubled up.
-$lad_address = '';
-$lad_seen    = '';
-foreach ( array( $lad_get( 'address' ), $lad_get( 'suburb' ), $lad_get( 'state' ), $lad_get( 'postcode' ) ) as $lad_part ) {
-	if ( '' === $lad_part ) {
-		continue;
-	}
-	if ( '' !== $lad_seen && false !== stripos( $lad_seen, $lad_part ) ) {
-		continue;
-	}
-	$lad_address = ( '' === $lad_address ) ? $lad_part : $lad_address . ', ' . $lad_part;
-	$lad_seen   .= ' ' . $lad_part;
+// Show the single address line when it already looks complete (it contains the
+// postcode, e.g. the iMIS GeocodeAddress); otherwise compose one from the parts.
+$lad_addr_line = $lad_get( 'address' );
+$lad_postcode  = $lad_get( 'postcode' );
+if ( '' === $lad_addr_line || ( '' !== $lad_postcode && false === strpos( $lad_addr_line, $lad_postcode ) ) ) {
+	$lad_addr_line = implode(
+		', ',
+		array_filter(
+			array(
+				$lad_get( 'address' ),
+				$lad_get( 'suburb' ),
+				$lad_get( 'state' ),
+				$lad_postcode,
+			)
+		)
+	);
 }
 
 $lad_terms = get_the_terms( $lad_id, LAD_CPT::TAXONOMY );
@@ -71,64 +72,99 @@ if ( '' === $lad_back ) {
 	$lad_back = home_url( '/' );
 }
 
+$lad_permalink  = get_permalink( $lad_id );
+$lad_title      = get_the_title( $lad_id );
 $lad_has_coords = ( is_numeric( $lad_lat ) && is_numeric( $lad_lng ) && '' !== $lad_lat && '' !== $lad_lng );
-?>
-<div class="lad-profile" style="max-width:860px;margin:1.5rem auto;">
 
-	<p style="margin:0 0 1rem;">
-		<a href="<?php echo esc_url( $lad_back ); ?>">&larr; <?php esc_html_e( 'Back to the directory', 'locate-a-doctor' ); ?></a>
+// The three action buttons are shown both above and below the profile.
+$lad_actions = static function () use ( $lad_back, $lad_email, $lad_permalink, $lad_title ) {
+	echo '<div class="lad-profile__actions">';
+	printf(
+		'<a class="lad-btn lad-btn--ghost" href="%1$s">&larr; %2$s</a>',
+		esc_url( $lad_back ),
+		esc_html__( 'Back to search', 'locate-a-doctor' )
+	);
+	printf(
+		'<button type="button" class="lad-btn lad-btn--accent lad-profile__share" data-lad-share-url="%1$s" data-lad-share-title="%2$s">%3$s</button>',
+		esc_url( $lad_permalink ),
+		esc_attr( $lad_title ),
+		esc_html__( 'Share profile', 'locate-a-doctor' )
+	);
+	if ( '' !== $lad_email ) {
+		printf(
+			'<a class="lad-btn lad-btn--accent" href="%1$s">%2$s</a>',
+			esc_url( 'mailto:' . $lad_email ),
+			esc_html__( 'Send enquiry', 'locate-a-doctor' )
+		);
+	}
+	echo '</div>';
+};
+?>
+<div class="lad-profile">
+
+	<p class="lad-profile__notice">
+		<?php esc_html_e( 'Please avoid including patient clinical details in your enquiry and instead contact the clinic directly should you need to discuss further.', 'locate-a-doctor' ); ?>
 	</p>
 
-	<div style="display:flex;gap:1.5rem;flex-wrap:wrap;align-items:flex-start;">
-		<?php if ( has_post_thumbnail() ) : ?>
-			<div style="flex:0 0 160px;max-width:160px;">
-				<?php the_post_thumbnail( 'medium', array( 'style' => 'width:100%;height:auto;border-radius:6px;' ) ); ?>
-			</div>
+	<div class="lad-profile__card">
+		<?php if ( has_post_thumbnail( $lad_id ) ) : ?>
+			<div class="lad-profile__photo"><?php echo get_the_post_thumbnail( $lad_id, 'medium' ); ?></div>
+		<?php else : ?>
+			<div class="lad-profile__photo lad-profile__photo--empty" aria-hidden="true"></div>
 		<?php endif; ?>
 
-		<div style="flex:1;min-width:260px;">
+		<div class="lad-profile__ident">
 			<?php if ( '' !== $lad_clinic ) : ?>
-				<p style="font-weight:600;font-size:1.1rem;margin:0 0 .5rem;"><?php echo esc_html( $lad_clinic ); ?></p>
+				<p class="lad-profile__clinic"><?php echo esc_html( $lad_clinic ); ?></p>
 			<?php endif; ?>
-
 			<?php if ( ! empty( $lad_terms ) ) : ?>
-				<p style="margin:0 0 .75rem;">
+				<p class="lad-profile__badges">
 					<?php foreach ( $lad_terms as $lad_term ) : ?>
-						<span style="display:inline-block;background:#f1eef8;color:#482b86;border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:600;margin:0 4px 4px 0;"><?php echo esc_html( $lad_term->name ); ?></span>
+						<span class="lad-profile__badge"><?php echo esc_html( $lad_term->name ); ?></span>
 					<?php endforeach; ?>
 				</p>
 			<?php endif; ?>
+		</div>
 
-			<?php if ( '' !== $lad_address ) : ?>
-				<p style="margin:0 0 .5rem;color:#555;"><?php echo esc_html( $lad_address ); ?></p>
-			<?php endif; ?>
+		<?php $lad_actions(); ?>
+	</div>
 
-			<ul style="list-style:none;margin:0;padding:0;">
+	<?php if ( '' !== trim( $lad_bio ) ) : ?>
+		<section class="lad-profile__section">
+			<h2 class="lad-profile__h"><?php esc_html_e( 'About', 'locate-a-doctor' ); ?></h2>
+			<div class="lad-profile__bio"><?php echo wp_kses_post( $lad_bio ); ?></div>
+		</section>
+	<?php endif; ?>
+
+	<div class="lad-profile__grid">
+		<section class="lad-profile__section">
+			<h2 class="lad-profile__h"><?php esc_html_e( 'Contact Details', 'locate-a-doctor' ); ?></h2>
+			<ul class="lad-profile__contact">
 				<?php if ( '' !== $lad_phone ) : ?>
-					<li style="margin:0 0 .25rem;">
-						<strong><?php esc_html_e( 'Phone:', 'locate-a-doctor' ); ?></strong>
+					<li><strong><?php esc_html_e( 'Phone:', 'locate-a-doctor' ); ?></strong>
 						<a href="<?php echo esc_attr( 'tel:' . preg_replace( '/\s+/', '', $lad_phone ) ); ?>"><?php echo esc_html( $lad_phone ); ?></a>
 					</li>
 				<?php endif; ?>
 				<?php if ( '' !== $lad_email ) : ?>
-					<li style="margin:0 0 .25rem;">
-						<strong><?php esc_html_e( 'Email:', 'locate-a-doctor' ); ?></strong>
+					<li><strong><?php esc_html_e( 'Email:', 'locate-a-doctor' ); ?></strong>
 						<a href="<?php echo esc_url( 'mailto:' . $lad_email ); ?>"><?php echo esc_html( $lad_email ); ?></a>
 					</li>
 				<?php endif; ?>
 				<?php if ( '' !== $lad_website ) : ?>
-					<li style="margin:0 0 .25rem;">
-						<strong><?php esc_html_e( 'Website:', 'locate-a-doctor' ); ?></strong>
+					<li><strong><?php esc_html_e( 'Website:', 'locate-a-doctor' ); ?></strong>
 						<a href="<?php echo esc_url( $lad_website ); ?>" target="_blank" rel="noopener"><?php echo esc_html( $lad_website ); ?></a>
 					</li>
 				<?php endif; ?>
 			</ul>
-		</div>
-	</div>
+		</section>
 
-	<?php if ( '' !== trim( $lad_bio ) ) : ?>
-		<div style="margin:1.5rem 0;"><?php echo wp_kses_post( $lad_bio ); ?></div>
-	<?php endif; ?>
+		<?php if ( '' !== $lad_addr_line ) : ?>
+			<section class="lad-profile__section">
+				<h2 class="lad-profile__h"><?php esc_html_e( 'Address', 'locate-a-doctor' ); ?></h2>
+				<p class="lad-profile__address"><?php echo esc_html( $lad_addr_line ); ?></p>
+			</section>
+		<?php endif; ?>
+	</div>
 
 	<?php
 	if ( $lad_has_coords ) :
@@ -156,18 +192,22 @@ $lad_has_coords = ( is_numeric( $lad_lat ) && is_numeric( $lad_lng ) && '' !== $
 			$lad_lngf
 		);
 		?>
-		<div style="margin:1.5rem 0;">
-			<iframe title="<?php esc_attr_e( 'Map', 'locate-a-doctor' ); ?>" src="<?php echo esc_url( $lad_embed ); ?>" style="width:100%;height:340px;border:1px solid #e5e5e5;border-radius:6px;" loading="lazy"></iframe>
-			<p style="margin:.25rem 0 0;font-size:.85rem;">
+		<div class="lad-profile__map">
+			<iframe title="<?php esc_attr_e( 'Map', 'locate-a-doctor' ); ?>" src="<?php echo esc_url( $lad_embed ); ?>" loading="lazy"></iframe>
+			<p class="lad-profile__maplink">
 				<a href="<?php echo esc_url( $lad_large ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'View larger map', 'locate-a-doctor' ); ?></a>
 			</p>
 		</div>
-	<?php elseif ( '' !== $lad_address ) : ?>
-		<?php $lad_search = 'https://www.openstreetmap.org/search?query=' . rawurlencode( $lad_address ); ?>
-		<p style="margin:1.5rem 0;font-size:.9rem;">
+	<?php elseif ( '' !== $lad_addr_line ) : ?>
+		<?php $lad_search = 'https://www.openstreetmap.org/search?query=' . rawurlencode( $lad_addr_line ); ?>
+		<p class="lad-profile__maplink">
 			<a href="<?php echo esc_url( $lad_search ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'View location on a map', 'locate-a-doctor' ); ?></a>
 		</p>
 	<?php endif; ?>
+
+	<div class="lad-profile__actions-wrap lad-profile__actions-wrap--bottom">
+		<?php $lad_actions(); ?>
+	</div>
 
 </div>
 <?php

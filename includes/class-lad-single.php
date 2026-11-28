@@ -42,6 +42,31 @@ class LAD_Single {
 		// takeover to pair with) as well as classic themes. Priority 20 runs
 		// after wpautop/do_blocks, so the stored bio arrives fully rendered.
 		add_filter( 'the_content', array( $this, 'render_profile' ), 20 );
+		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_assets' ) );
+	}
+
+	/**
+	 * Load the profile styles and the "Share profile" script on a doctor's page.
+	 *
+	 * @return void
+	 */
+	public function enqueue_assets() {
+		if ( ! is_singular( LAD_CPT::POST_TYPE ) ) {
+			return;
+		}
+
+		wp_enqueue_style( 'lad-profile', LAD_URL . 'assets/css/profile.css', array(), LAD_VERSION );
+		wp_enqueue_script( 'lad-profile', LAD_URL . 'assets/js/profile.js', array(), LAD_VERSION, true );
+		wp_localize_script(
+			'lad-profile',
+			'LAD_PROFILE',
+			array(
+				'i18n' => array(
+					'copied'     => __( 'Link copied', 'locate-a-doctor' ),
+					'copyPrompt' => __( 'Copy this link:', 'locate-a-doctor' ),
+				),
+			)
+		);
 	}
 
 	/**

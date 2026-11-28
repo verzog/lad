@@ -4,7 +4,7 @@ Tags: map, directory, doctors, leaflet, locator
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.6.1
+Stable tag: 1.7.0
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -71,6 +71,13 @@ columns. These headers are recognised automatically:
 Because the export already has Latitude/Longitude, no geocoding is needed.
 
 == Changelog ==
+
+= 1.7.0 =
+* Redesigned the doctor profile page into a branded card: a photo/clinic/
+  accreditation header with "Back to search", "Share profile" and "Send
+  enquiry" actions, an About section, a Contact Details and Address two-column
+  row, and the map. "Send enquiry" opens an email to the clinic; "Share
+  profile" uses the device share sheet or copies the link.
 
 = 1.6.1 =
 * The doctor profile page now renders inside the active theme, so it keeps the
