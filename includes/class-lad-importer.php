@@ -1319,7 +1319,7 @@ class LAD_Importer {
 			return __( 'The address could not be matched to a location — check it is a real street address (not a PO box).', 'locate-a-doctor' );
 		}
 		if ( 'http_error' === $code ) {
-			return __( 'The geocoding service could not be reached (a network or firewall problem).', 'locate-a-doctor' );
+			return __( 'The geocoding service could not be reached or was busy (a network, firewall, or rate-limit problem) — try again shortly.', 'locate-a-doctor' );
 		}
 		if ( 'empty_address' === $code ) {
 			return __( 'This doctor has no address to look up.', 'locate-a-doctor' );

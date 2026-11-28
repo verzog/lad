@@ -155,11 +155,19 @@
 		var fill = panel.querySelector( '.lad-bar-fill' );
 		var failed = 0;
 
+		function setRetryDisabled( disabled ) {
+			var retryBtn = document.getElementById( 'lad-geocode-retry' );
+			if ( retryBtn ) {
+				retryBtn.disabled = disabled;
+			}
+		}
+
 		function stop() {
 			geocodeRunning = false;
 			if ( btn ) {
 				btn.disabled = false;
 			}
+			setRetryDisabled( false );
 		}
 
 		function step() {
@@ -180,6 +188,15 @@
 					label.textContent = failed > 0 ? format( i18n.geocodeDoneFail, [ failed ] ) : i18n.geocodeDone;
 					if ( btn ) {
 						btn.style.display = 'none';
+					}
+					// Refresh the "could not be matched" diagnostics so new failures
+					// show and cleared ones disappear; otherwise leave retry enabled.
+					if ( failed > 0 || document.getElementById( 'lad-geocode-retry' ) ) {
+						window.setTimeout( function () {
+							window.location.reload();
+						}, 1500 );
+					} else {
+						setRetryDisabled( false );
 					}
 				} else {
 					label.textContent = format( i18n.geocoding, [ d.remaining ] );
@@ -234,12 +251,20 @@
 		if ( retry ) {
 			retry.addEventListener( 'click', function ( e ) {
 				e.preventDefault();
+				// Don't clear markers while a geocode run is in progress — that would
+				// re-queue doctors already processed this run.
+				if ( geocodeRunning ) {
+					return;
+				}
 				retry.disabled = true;
 				post( 'lad_geocode_retry' ).then( function ( res ) {
 					if ( res && res.success && typeof res.data.missing === 'number' ) {
 						updateMissing( res.data.missing );
 						if ( res.data.missing > 0 ) {
+							// Leave retry disabled; runGeocode re-enables it (or reloads)
+							// when the run finishes.
 							runGeocode( res.data.missing );
+							return;
 						}
 					}
 					retry.disabled = false;

@@ -233,6 +233,13 @@ class LAD_Geocode {
 			return false;
 		}
 
+		// A non-200 (e.g. 429 rate-limited, 403 blocked, 503 down) returns an error
+		// page, not results — that's a service problem, not an unmatched address.
+		if ( 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
+			self::$last_error = 'http_error';
+			return false;
+		}
+
 		$body = json_decode( wp_remote_retrieve_body( $response ), true );
 		if ( empty( $body ) || ! isset( $body[0]['lat'], $body[0]['lon'] ) ) {
 			self::$last_error = 'osm:no_match';
