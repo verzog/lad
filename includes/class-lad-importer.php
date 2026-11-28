@@ -48,11 +48,26 @@ class LAD_Importer {
 	const GEOCODE_CHUNK = 10;
 
 	/**
+	 * How many doctors to remove per reconcile (prune) AJAX step.
+	 *
+	 * @var int
+	 */
+	const RECONCILE_CHUNK = 20;
+
+	/**
 	 * The admin page's hook suffix, used to scope asset loading.
 	 *
 	 * @var string
 	 */
 	private $page_hook = '';
+
+	/**
+	 * The post ID of the doctor created/updated by the most recent import_row()
+	 * call, so the step loop can record exactly which records were in the file.
+	 *
+	 * @var int
+	 */
+	private $last_post_id = 0;
 
 	/**
 	 * Hook registration into WordPress.
@@ -63,6 +78,28 @@ class LAD_Importer {
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ) );
 		add_action( 'wp_ajax_lad_import_step', array( $this, 'ajax_import_step' ) );
 		add_action( 'wp_ajax_lad_geocode_step', array( $this, 'ajax_geocode_step' ) );
+		add_action( 'wp_ajax_lad_reconcile_count', array( $this, 'ajax_reconcile_count' ) );
+		add_action( 'wp_ajax_lad_reconcile_step', array( $this, 'ajax_reconcile_step' ) );
+	}
+
+	/**
+	 * Whether the "remove doctors not in the file" (reconcile) feature is enabled
+	 * in Settings. It is off by default — a deliberate kill-switch, because the
+	 * action is destructive.
+	 *
+	 * @return bool
+	 */
+	private function reconcile_enabled() {
+		return ( '1' === (string) get_option( 'lad_enable_reconcile', '0' ) );
+	}
+
+	/**
+	 * The transient key holding the just-finished import's reconcile context.
+	 *
+	 * @return string
+	 */
+	private function reconcile_key() {
+		return 'lad_reconcile_' . get_current_user_id();
 	}
 
 	/**
@@ -226,6 +263,18 @@ class LAD_Importer {
 			return;
 		}
 
+		// Optional reconcile (remove doctors not in this file). Only honoured when
+		// the kill-switch in Settings is on; the nonce was verified at the top.
+		$reconcile = false;
+		$scope     = 'regions';
+		if ( $this->reconcile_enabled() && isset( $_POST['lad_reconcile'] ) ) {
+			$reconcile = true;
+			$posted    = isset( $_POST['lad_reconcile_scope'] )
+				? sanitize_text_field( wp_unslash( $_POST['lad_reconcile_scope'] ) )
+				: '';
+			$scope     = ( 'all' === $posted ) ? 'all' : 'regions';
+		}
+
 		set_transient(
 			$this->job_key(),
 			array(
@@ -237,6 +286,10 @@ class LAD_Importer {
 				'updated'         => 0,
 				'skipped_optout'  => 0,
 				'skipped_private' => 0,
+				'reconcile'       => $reconcile,
+				'reconcile_scope' => $scope,
+				'seen_ids'        => array(),
+				'incomplete'      => false,
 			),
 			HOUR_IN_SECONDS
 		);
@@ -278,10 +331,18 @@ class LAD_Importer {
 		if ( is_array( $rows ) ) {
 			foreach ( $rows as $row ) {
 				$result = $this->import_row( $row );
-				if ( 'created' === $result ) {
-					++$job['created'];
-				} elseif ( 'updated' === $result ) {
-					++$job['updated'];
+				if ( 'created' === $result || 'updated' === $result ) {
+					if ( 'created' === $result ) {
+						++$job['created'];
+					} else {
+						++$job['updated'];
+					}
+					// Record exactly which doctor this row was, so reconcile can
+					// tell the file's records apart without a shared, overwritable
+					// stamp that a concurrent import could change.
+					if ( $this->last_post_id > 0 ) {
+						$job['seen_ids'][] = $this->last_post_id;
+					}
 				} elseif ( 'skipped_optout' === $result ) {
 					++$job['skipped_optout'];
 				} elseif ( 'skipped_private' === $result ) {
@@ -290,11 +351,18 @@ class LAD_Importer {
 			}
 			delete_transient( $this->chunk_key( $next ) );
 			$job['done_rows'] = min( (int) $job['done_rows'] + count( $rows ), (int) $job['total'] );
+		} else {
+			// A chunk's transient has vanished (expired or evicted). Mark the run
+			// incomplete so a reconcile is never staged on a partial import.
+			$job['incomplete'] = true;
 		}
 		$job['next'] = $next + 1;
 		$done        = ( $job['next'] >= (int) $job['chunks'] );
 
+		$reconcile = false;
 		if ( $done ) {
+			// Stage the reconcile context (if asked for) before clearing the job.
+			$reconcile = $this->stage_reconcile( $job );
 			$this->cleanup_job();
 		} else {
 			set_transient( $this->job_key(), $job, HOUR_IN_SECONDS );
@@ -309,9 +377,69 @@ class LAD_Importer {
 				'updated'         => (int) $job['updated'],
 				'skipped_optout'  => (int) $job['skipped_optout'],
 				'skipped_private' => (int) $job['skipped_private'],
+				'reconcile'       => $reconcile,
 				'missing'         => $done ? $this->count_missing_coords() : null,
 			)
 		);
+	}
+
+	/**
+	 * When a finished import asked to reconcile, store the context the prune steps
+	 * need (the run token, the scope, and — for the region scope — which regions
+	 * were actually in the file). Returns whether a reconcile is now pending.
+	 *
+	 * @param array<string, mixed> $job The finished import job.
+	 * @return bool
+	 */
+	private function stage_reconcile( $job ) {
+		if ( empty( $job['reconcile'] ) || ! $this->reconcile_enabled() ) {
+			return false;
+		}
+
+		// Never reconcile from a partial import: a lost chunk or a short row count
+		// would wrongly treat present doctors as missing and offer them for removal.
+		if ( ! empty( $job['incomplete'] ) || (int) $job['done_rows'] !== (int) $job['total'] ) {
+			return false;
+		}
+
+		$seen = isset( $job['seen_ids'] )
+			? array_values( array_unique( array_map( 'intval', (array) $job['seen_ids'] ) ) )
+			: array();
+		if ( empty( $seen ) ) {
+			// Nothing was imported — don't offer the whole directory for removal.
+			return false;
+		}
+
+		$scope = ( isset( $job['reconcile_scope'] ) && 'all' === $job['reconcile_scope'] ) ? 'all' : 'regions';
+
+		set_transient(
+			$this->reconcile_key(),
+			array(
+				'scope'    => $scope,
+				'regions'  => ( 'all' === $scope ) ? array() : $this->regions_for_ids( $seen ),
+				'seen_ids' => $seen,
+			),
+			HOUR_IN_SECONDS
+		);
+		return true;
+	}
+
+	/**
+	 * The distinct regions (AU/NZ/…) among a set of doctor posts, i.e. the regions
+	 * actually present in the imported file.
+	 *
+	 * @param int[] $ids The imported doctor post IDs.
+	 * @return string[]
+	 */
+	private function regions_for_ids( $ids ) {
+		$regions = array();
+		foreach ( $ids as $id ) {
+			$region = (string) get_post_meta( (int) $id, LAD_Meta::PREFIX . 'region', true );
+			if ( '' !== $region ) {
+				$regions[ $region ] = true;
+			}
+		}
+		return array_keys( $regions );
 	}
 
 	/**
@@ -359,6 +487,138 @@ class LAD_Importer {
 	}
 
 	/**
+	 * Build the query args matching the doctors a reconcile would remove: published
+	 * records that came from an import (they carry an iMIS ID) but were NOT touched
+	 * by this run, optionally limited to the regions that were in the file. Records
+	 * added by hand (no iMIS ID) are never touched.
+	 *
+	 * @param array<string, mixed> $ctx   The reconcile context.
+	 * @param int                  $limit How many IDs to return (1 to just count).
+	 * @return array<string, mixed>
+	 */
+	private function reconcile_candidate_args( $ctx, $limit ) {
+		$p       = LAD_Meta::PREFIX;
+		$scope   = ( isset( $ctx['scope'] ) && 'all' === $ctx['scope'] ) ? 'all' : 'regions';
+		$regions = isset( $ctx['regions'] ) ? (array) $ctx['regions'] : array();
+		$seen    = isset( $ctx['seen_ids'] ) ? array_map( 'intval', (array) $ctx['seen_ids'] ) : array();
+
+		$meta = array(
+			'relation' => 'AND',
+			// Only ever remove records that came from an import.
+			array(
+				'key'     => $p . 'imis_id',
+				'value'   => '',
+				'compare' => '!=',
+			),
+		);
+
+		// Region scope: never touch a region that wasn't in the file. An empty
+		// region list matches nothing, so a file we can't place removes nobody.
+		if ( 'all' !== $scope ) {
+			$meta[] = array(
+				'key'     => $p . 'region',
+				'value'   => $regions,
+				'compare' => 'IN',
+			);
+		}
+
+		$args = array(
+			'post_type'      => LAD_CPT::POST_TYPE,
+			'post_status'    => 'publish',
+			'posts_per_page' => $limit,
+			'fields'         => 'ids',
+			'no_found_rows'  => false,
+			'meta_query'     => $meta, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+		);
+
+		// Exclude the doctors that WERE in the imported file, by their exact IDs
+		// captured during that import — immune to any later import changing a
+		// shared stamp.
+		if ( ! empty( $seen ) ) {
+			$args['post__not_in'] = $seen;
+		}
+
+		return $args;
+	}
+
+	/**
+	 * How many published doctors a reconcile would remove right now.
+	 *
+	 * @param array<string, mixed> $ctx The reconcile context.
+	 * @return int
+	 */
+	private function count_reconcile_candidates( $ctx ) {
+		$query = new WP_Query( $this->reconcile_candidate_args( $ctx, 1 ) );
+		return (int) $query->found_posts;
+	}
+
+	/**
+	 * AJAX: report how many doctors the pending reconcile would remove, so the
+	 * browser can confirm the number with the user before anything is removed.
+	 *
+	 * @return void
+	 */
+	public function ajax_reconcile_count() {
+		check_ajax_referer( 'lad_ajax', 'nonce' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'Permission denied.', 'locate-a-doctor' ) ) );
+		}
+
+		$ctx = get_transient( $this->reconcile_key() );
+		if ( ! is_array( $ctx ) || empty( $ctx['seen_ids'] ) || ! $this->reconcile_enabled() ) {
+			wp_send_json_success( array( 'count' => 0 ) );
+		}
+
+		wp_send_json_success( array( 'count' => $this->count_reconcile_candidates( $ctx ) ) );
+	}
+
+	/**
+	 * AJAX: move the next batch of not-in-the-file doctors to the Trash. The daily
+	 * cleanup task deletes them for good a week later, so a mistake is recoverable.
+	 *
+	 * @return void
+	 */
+	public function ajax_reconcile_step() {
+		check_ajax_referer( 'lad_ajax', 'nonce' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'Permission denied.', 'locate-a-doctor' ) ) );
+		}
+		if ( function_exists( 'set_time_limit' ) ) {
+			set_time_limit( 0 );
+		}
+
+		$ctx = get_transient( $this->reconcile_key() );
+		if ( ! is_array( $ctx ) || empty( $ctx['seen_ids'] ) || ! $this->reconcile_enabled() ) {
+			delete_transient( $this->reconcile_key() );
+			wp_send_json_success(
+				array(
+					'trashed'   => 0,
+					'remaining' => 0,
+					'done'      => true,
+				)
+			);
+		}
+
+		$ids = get_posts( $this->reconcile_candidate_args( $ctx, self::RECONCILE_CHUNK ) );
+		foreach ( $ids as $id ) {
+			wp_trash_post( (int) $id );
+		}
+
+		$remaining = $this->count_reconcile_candidates( $ctx );
+		if ( 0 === $remaining ) {
+			delete_transient( $this->reconcile_key() );
+		}
+
+		wp_send_json_success(
+			array(
+				'trashed'   => count( $ids ),
+				'remaining' => $remaining,
+				'done'      => ( 0 === $remaining ),
+			)
+		);
+	}
+
+	/**
 	 * Load the admin progress script on the Import / Geocode page only.
 	 *
 	 * @param string $hook The current admin page's hook suffix.
@@ -374,21 +634,28 @@ class LAD_Importer {
 			'lad-admin-import',
 			'LAD_ADMIN',
 			array(
-				'ajaxUrl' => admin_url( 'admin-ajax.php' ),
-				'nonce'   => wp_create_nonce( 'lad_ajax' ),
-				'hasJob'  => (bool) get_transient( $this->job_key() ),
-				'missing' => $this->count_missing_coords(),
-				'i18n'    => array(
+				'ajaxUrl'      => admin_url( 'admin-ajax.php' ),
+				'nonce'        => wp_create_nonce( 'lad_ajax' ),
+				'hasJob'       => (bool) get_transient( $this->job_key() ),
+				'hasReconcile' => ( $this->reconcile_enabled() && (bool) get_transient( $this->reconcile_key() ) ),
+				'missing'      => $this->count_missing_coords(),
+				'i18n'         => array(
 					/* translators: 1: rows done, 2: total rows */
-					'importing'       => __( 'Importing… %1$s of %2$s doctors.', 'locate-a-doctor' ),
+					'importing'        => __( 'Importing… %1$s of %2$s doctors.', 'locate-a-doctor' ),
 					/* translators: 1: created, 2: updated, 3: skipped */
-					'importDone'      => __( 'Import finished: %1$s created, %2$s updated, %3$s skipped.', 'locate-a-doctor' ),
+					'importDone'       => __( 'Import finished: %1$s created, %2$s updated, %3$s skipped.', 'locate-a-doctor' ),
 					/* translators: %1$s: doctors remaining */
-					'geocoding'       => __( 'Finding coordinates… %1$s doctors remaining.', 'locate-a-doctor' ),
-					'geocodeDone'     => __( 'All doctors have coordinates. 🎉', 'locate-a-doctor' ),
+					'geocoding'        => __( 'Finding coordinates… %1$s doctors remaining.', 'locate-a-doctor' ),
+					'geocodeDone'      => __( 'All doctors have coordinates. 🎉', 'locate-a-doctor' ),
 					/* translators: %1$s: number of doctors that could not be matched */
-					'geocodeDoneFail' => __( 'Finished. %1$s doctors could not be matched — check their addresses and re-import to try again.', 'locate-a-doctor' ),
-					'error'           => __( 'Something went wrong — please reload the page and try again.', 'locate-a-doctor' ),
+					'geocodeDoneFail'  => __( 'Finished. %1$s doctors could not be matched — check their addresses and re-import to try again.', 'locate-a-doctor' ),
+					/* translators: %1$s: number of doctors that would be removed */
+					'reconcileConfirm' => __( 'Remove %1$s doctors who are not in this file? They are moved to Trash and permanently deleted after 7 days.', 'locate-a-doctor' ),
+					/* translators: %1$s: doctors remaining to remove */
+					'reconciling'      => __( 'Removing doctors not in the file… %1$s left.', 'locate-a-doctor' ),
+					/* translators: %1$s: number of doctors removed */
+					'reconcileDone'    => __( 'Removed %1$s doctors (now in Trash).', 'locate-a-doctor' ),
+					'error'            => __( 'Something went wrong — please reload the page and try again.', 'locate-a-doctor' ),
 				),
 			)
 		);
@@ -473,6 +740,10 @@ class LAD_Importer {
 		if ( is_wp_error( $post_id ) || ! $post_id ) {
 			return 'skipped';
 		}
+
+		// Record the post this row created/updated, so the import step can capture
+		// the exact set of records that were in the file (for reconcile).
+		$this->last_post_id = (int) $post_id;
 
 		// Save each standard meta field. The normalised row is keyed by the
 		// plugin's own field keys, so we can read them directly.
@@ -980,11 +1251,38 @@ class LAD_Importer {
 
 			<form method="post" enctype="multipart/form-data">
 				<?php wp_nonce_field( 'lad_import', 'lad_import_nonce' ); ?>
-				<input type="file" name="lad_csv" accept=".csv" required />
+				<p><input type="file" name="lad_csv" accept=".csv" required /></p>
+				<?php if ( $this->reconcile_enabled() ) : ?>
+					<div style="border-left:4px solid #dba617; background:#fcf9e8; padding:10px 14px; margin:10px 0; max-width:820px;">
+						<p style="margin:0 0 6px;">
+							<label>
+								<input type="checkbox" name="lad_reconcile" value="1" />
+								<strong><?php esc_html_e( 'After importing, remove doctors who are not in this file', 'locate-a-doctor' ); ?></strong>
+							</label>
+						</p>
+						<p style="margin:0 0 6px 24px;">
+							<label>
+								<?php esc_html_e( 'Compare against:', 'locate-a-doctor' ); ?>
+								<select name="lad_reconcile_scope">
+									<option value="regions"><?php esc_html_e( 'Only the regions in this file', 'locate-a-doctor' ); ?></option>
+									<option value="all"><?php esc_html_e( 'The whole directory', 'locate-a-doctor' ); ?></option>
+								</select>
+							</label>
+						</p>
+						<p style="margin:0 24px;" class="description">
+							<?php esc_html_e( 'Use only when this file is the complete, current list for the chosen scope. Removed doctors (opt-outs and departures) are moved to Trash and permanently deleted after 7 days; doctors added by hand are never touched. You will be asked to confirm the number before anything is removed.', 'locate-a-doctor' ); ?>
+						</p>
+					</div>
+				<?php endif; ?>
 				<?php submit_button( __( 'Import CSV', 'locate-a-doctor' ), 'primary', 'lad_import_submit', false ); ?>
 			</form>
 
 			<div id="lad-import-progress" class="lad-progress" style="display:none;">
+				<p class="lad-progress-label"></p>
+				<div class="lad-bar"><div class="lad-bar-fill"></div></div>
+			</div>
+
+			<div id="lad-reconcile-progress" class="lad-progress" style="display:none;">
 				<p class="lad-progress-label"></p>
 				<div class="lad-bar"><div class="lad-bar-fill"></div></div>
 			</div>

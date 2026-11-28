@@ -64,6 +64,11 @@
 					if ( typeof d.missing === 'number' ) {
 						updateMissing( d.missing );
 					}
+					// If this import asked to remove doctors not in the file, run the
+					// reconcile step now (it confirms the count before removing anything).
+					if ( d.reconcile ) {
+						runReconcile();
+					}
 				} else {
 					label.textContent = format( i18n.importing, [ d.processed, d.total ] );
 					step();
@@ -73,6 +78,65 @@
 			} );
 		}
 		step();
+	}
+
+	/**
+	 * After a reconcile-enabled import, ask the server how many doctors are not
+	 * in the file, confirm the number with the user, then move them to Trash in
+	 * small batches with a progress bar.
+	 */
+	function runReconcile() {
+		post( 'lad_reconcile_count' ).then( function ( res ) {
+			if ( ! res || ! res.success ) {
+				return;
+			}
+			var total = res.data.count || 0;
+			if ( ! total ) {
+				return; // Nothing to remove.
+			}
+			if ( ! window.confirm( format( i18n.reconcileConfirm, [ total ] ) ) ) {
+				return; // User declined — leave everyone in place.
+			}
+
+			var panel = document.getElementById( 'lad-reconcile-progress' );
+			var label = panel ? panel.querySelector( '.lad-progress-label' ) : null;
+			var fill = panel ? panel.querySelector( '.lad-bar-fill' ) : null;
+			if ( panel ) {
+				panel.style.display = '';
+			}
+
+			function step() {
+				post( 'lad_reconcile_step' ).then( function ( r ) {
+					if ( ! r || ! r.success ) {
+						if ( label ) {
+							label.textContent = i18n.error;
+						}
+						return;
+					}
+					var d = r.data;
+					var removed = total - d.remaining;
+					var pct = total ? Math.round( ( removed / total ) * 100 ) : 100;
+					if ( fill ) {
+						fill.style.width = pct + '%';
+					}
+					if ( d.done ) {
+						if ( label ) {
+							label.textContent = format( i18n.reconcileDone, [ removed ] );
+						}
+					} else {
+						if ( label ) {
+							label.textContent = format( i18n.reconciling, [ d.remaining ] );
+						}
+						step();
+					}
+				} ).catch( function () {
+					if ( label ) {
+						label.textContent = i18n.error;
+					}
+				} );
+			}
+			step();
+		} ).catch( function () {} );
 	}
 
 	/** Run the geocode loop until no doctors remain. */
@@ -147,6 +211,10 @@
 	document.addEventListener( 'DOMContentLoaded', function () {
 		if ( cfg.hasJob ) {
 			runImport();
+		} else if ( cfg.hasReconcile ) {
+			// A reconcile was staged but not finished (e.g. the page was left or the
+			// connection dropped). Offer to resume it — it re-confirms the count.
+			runReconcile();
 		}
 		var btn = document.getElementById( 'lad-geocode-start' );
 		if ( btn ) {

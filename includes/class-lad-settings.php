@@ -101,6 +101,24 @@ class LAD_Settings {
 				'default'           => '',
 			)
 		);
+		register_setting(
+			'lad_settings',
+			'lad_enable_reconcile',
+			array(
+				'sanitize_callback' => array( $this, 'sanitize_checkbox' ),
+				'default'           => '0',
+			)
+		);
+	}
+
+	/**
+	 * Store a checkbox as '1' or '0'.
+	 *
+	 * @param mixed $value The submitted value.
+	 * @return string
+	 */
+	public function sanitize_checkbox( $value ) {
+		return ( '1' === (string) $value || 'on' === $value || true === $value ) ? '1' : '0';
 	}
 
 	/**
@@ -157,6 +175,18 @@ class LAD_Settings {
 						<td>
 							<input type="url" id="lad_directory_url" name="lad_directory_url" value="<?php echo esc_attr( get_option( 'lad_directory_url' ) ); ?>" class="regular-text" placeholder="https://example.org/maps-au" />
 							<p class="description"><?php esc_html_e( 'The page that holds the map. Used for the "Back to the directory" link on each doctor\'s profile page. Leave blank to link to the home page.', 'locate-a-doctor' ); ?></p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><?php esc_html_e( 'Remove doctors on import', 'locate-a-doctor' ); ?></th>
+						<td>
+							<label>
+								<input type="checkbox" id="lad_enable_reconcile" name="lad_enable_reconcile" value="1" <?php checked( '1', (string) get_option( 'lad_enable_reconcile', '0' ) ); ?> />
+								<?php esc_html_e( 'Allow an import to remove doctors who are not in the uploaded file', 'locate-a-doctor' ); ?>
+							</label>
+							<p class="description">
+								<?php esc_html_e( 'Off by default. When on, the Import screen gains an optional "remove doctors not in this file" step — useful for enforcing opt-outs and clearing doctors who have left. Removed doctors are moved to Trash and permanently deleted after 7 days. Each run still asks you to confirm before removing anything.', 'locate-a-doctor' ); ?>
+							</p>
 						</td>
 					</tr>
 				</table>
