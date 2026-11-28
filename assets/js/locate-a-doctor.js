@@ -315,6 +315,16 @@
 	LadApp.prototype.renderCards = function () {
 		var self = this;
 		var list = this.visibleCards();
+
+		// Remember which card holds keyboard focus. A re-render triggered by map
+		// movement (e.g. activating a card pans the map) must not drop the user's
+		// place in the list.
+		var activeId = null;
+		var active = document.activeElement;
+		if ( active && active.classList && active.classList.contains( 'lad-card' ) ) {
+			activeId = active.getAttribute( 'data-lad-id' );
+		}
+
 		this.resultsEl.innerHTML = '';
 
 		if ( ! list.length ) {
@@ -332,9 +342,19 @@
 			t( 'resultsCount', '%d doctors found' ).replace( '%d', list.length )
 		);
 
+		var focusCard = null;
 		list.forEach( function ( d ) {
-			self.resultsEl.appendChild( self.cardEl( d ) );
+			var card = self.cardEl( d );
+			if ( activeId !== null && String( d.id ) === activeId ) {
+				focusCard = card;
+			}
+			self.resultsEl.appendChild( card );
 		} );
+
+		// Restore focus to the same doctor's card if it's still shown.
+		if ( focusCard ) {
+			focusCard.focus();
+		}
 	};
 
 	/** Build one result card as a DOM element. */
@@ -343,6 +363,7 @@
 		var card = el( 'div', 'lad-card' );
 		card.setAttribute( 'tabindex', '0' );
 		card.setAttribute( 'role', 'button' );
+		card.setAttribute( 'data-lad-id', d.id );
 
 		// Photo / logo.
 		if ( d.photo ) {
