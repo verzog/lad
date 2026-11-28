@@ -9,6 +9,7 @@
 
 	var cfg = window.LAD_ADMIN || {};
 	var i18n = cfg.i18n || {};
+	var geocodeRunning = false;
 
 	/** POST an admin-ajax action and return a promise of the JSON response. */
 	function post( action ) {
@@ -78,32 +79,41 @@
 	function runGeocode( total ) {
 		var panel = document.getElementById( 'lad-geocode-progress' );
 		var btn = document.getElementById( 'lad-geocode-start' );
-		if ( ! panel ) {
+		if ( ! panel || geocodeRunning ) {
 			return;
 		}
+		geocodeRunning = true;
 		panel.style.display = '';
 		if ( btn ) {
 			btn.disabled = true;
 		}
 		var label = panel.querySelector( '.lad-progress-label' );
 		var fill = panel.querySelector( '.lad-bar-fill' );
+		var failed = 0;
+
+		function stop() {
+			geocodeRunning = false;
+			if ( btn ) {
+				btn.disabled = false;
+			}
+		}
 
 		function step() {
 			post( 'lad_geocode_step' ).then( function ( res ) {
 				if ( ! res || ! res.success ) {
 					label.textContent = i18n.error;
-					if ( btn ) {
-						btn.disabled = false;
-					}
+					stop();
 					return;
 				}
 				var d = res.data;
+				failed += d.failed || 0;
 				updateMissing( d.remaining );
 				var done = total - d.remaining;
 				var pct = total ? Math.round( ( done / total ) * 100 ) : 100;
 				fill.style.width = pct + '%';
 				if ( d.done ) {
-					label.textContent = i18n.geocodeDone;
+					geocodeRunning = false;
+					label.textContent = failed > 0 ? format( i18n.geocodeDoneFail, [ failed ] ) : i18n.geocodeDone;
 					if ( btn ) {
 						btn.style.display = 'none';
 					}
@@ -113,9 +123,7 @@
 				}
 			} ).catch( function () {
 				label.textContent = i18n.error;
-				if ( btn ) {
-					btn.disabled = false;
-				}
+				stop();
 			} );
 		}
 		step();
@@ -128,7 +136,9 @@
 			el.textContent = n;
 		}
 		var btn = document.getElementById( 'lad-geocode-start' );
-		if ( btn && n > 0 ) {
+		// Only (re-)enable the button when a geocode loop isn't already running,
+		// so a second click can't start an overlapping loop.
+		if ( btn && n > 0 && ! geocodeRunning ) {
 			btn.disabled = false;
 			btn.style.display = '';
 		}

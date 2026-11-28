@@ -100,6 +100,31 @@ class LAD_Importer {
 	}
 
 	/**
+	 * The transient key for one stored chunk of CSV rows.
+	 *
+	 * @param int $index The chunk number.
+	 * @return string
+	 */
+	private function chunk_key( $index ) {
+		return $this->job_key() . '_rows_' . (int) $index;
+	}
+
+	/**
+	 * Delete the current user's import job and every chunk it holds.
+	 *
+	 * @return void
+	 */
+	private function cleanup_job() {
+		$job = get_transient( $this->job_key() );
+		if ( is_array( $job ) && isset( $job['chunks'] ) ) {
+			for ( $i = 0; $i < (int) $job['chunks']; $i++ ) {
+				delete_transient( $this->chunk_key( $i ) );
+			}
+		}
+		delete_transient( $this->job_key() );
+	}
+
+	/**
 	 * Handle the CSV upload form if it was submitted.
 	 *
 	 * @return void
@@ -167,18 +192,36 @@ class LAD_Importer {
 			$header
 		);
 
-		// Read every data row now (this is fast). The slow database work happens
-		// afterwards in small AJAX batches, so this request can't time out.
-		$rows = array();
+		// Clear any leftover job (an abandoned earlier import) before staging a new one.
+		$this->cleanup_job();
+
+		// Stream the rows into small, non-public chunk transients. Only one chunk
+		// is ever held in memory — here while parsing, and in each AJAX step — so a
+		// large file can't exhaust the PHP memory limit, and the personal data
+		// stays in the database rather than a web-served uploads file.
+		$buffer = array();
+		$chunks = 0;
+		$total  = 0;
 		while ( ( $data = fgetcsv( $handle ) ) !== false ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition -- Idiomatic CSV read.
 			if ( 1 === count( $data ) && ( null === $data[0] || '' === trim( (string) $data[0] ) ) ) {
 				continue;
 			}
-			$rows[] = $this->combine_row( $header, $data );
+			$buffer[] = $this->combine_row( $header, $data );
+			++$total;
+			if ( count( $buffer ) >= self::IMPORT_CHUNK ) {
+				set_transient( $this->chunk_key( $chunks ), $buffer, HOUR_IN_SECONDS );
+				++$chunks;
+				$buffer = array();
+			}
 		}
 		fclose( $handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closing the CSV handle.
 
-		if ( empty( $rows ) ) {
+		if ( ! empty( $buffer ) ) {
+			set_transient( $this->chunk_key( $chunks ), $buffer, HOUR_IN_SECONDS );
+			++$chunks;
+		}
+
+		if ( 0 === $total ) {
 			$this->notice( __( 'The file had no data rows.', 'locate-a-doctor' ), 'error' );
 			return;
 		}
@@ -186,9 +229,10 @@ class LAD_Importer {
 		set_transient(
 			$this->job_key(),
 			array(
-				'rows'            => $rows,
-				'offset'          => 0,
-				'total'           => count( $rows ),
+				'chunks'          => $chunks,
+				'next'            => 0,
+				'total'           => $total,
+				'done_rows'       => 0,
 				'created'         => 0,
 				'updated'         => 0,
 				'skipped_optout'  => 0,
@@ -228,24 +272,30 @@ class LAD_Importer {
 			);
 		}
 
-		$end = min( (int) $job['offset'] + self::IMPORT_CHUNK, (int) $job['total'] );
-		for ( $i = (int) $job['offset']; $i < $end; $i++ ) {
-			$result = $this->import_row( $job['rows'][ $i ] );
-			if ( 'created' === $result ) {
-				++$job['created'];
-			} elseif ( 'updated' === $result ) {
-				++$job['updated'];
-			} elseif ( 'skipped_optout' === $result ) {
-				++$job['skipped_optout'];
-			} elseif ( 'skipped_private' === $result ) {
-				++$job['skipped_private'];
+		// Process one stored chunk of rows, then discard it.
+		$next = (int) $job['next'];
+		$rows = get_transient( $this->chunk_key( $next ) );
+		if ( is_array( $rows ) ) {
+			foreach ( $rows as $row ) {
+				$result = $this->import_row( $row );
+				if ( 'created' === $result ) {
+					++$job['created'];
+				} elseif ( 'updated' === $result ) {
+					++$job['updated'];
+				} elseif ( 'skipped_optout' === $result ) {
+					++$job['skipped_optout'];
+				} elseif ( 'skipped_private' === $result ) {
+					++$job['skipped_private'];
+				}
 			}
+			delete_transient( $this->chunk_key( $next ) );
+			$job['done_rows'] = min( (int) $job['done_rows'] + count( $rows ), (int) $job['total'] );
 		}
-		$job['offset'] = $end;
-		$done          = ( $job['offset'] >= (int) $job['total'] );
+		$job['next'] = $next + 1;
+		$done        = ( $job['next'] >= (int) $job['chunks'] );
 
 		if ( $done ) {
-			delete_transient( $this->job_key() );
+			$this->cleanup_job();
 		} else {
 			set_transient( $this->job_key(), $job, HOUR_IN_SECONDS );
 		}
@@ -253,7 +303,7 @@ class LAD_Importer {
 		wp_send_json_success(
 			array(
 				'done'            => $done,
-				'processed'       => (int) $job['offset'],
+				'processed'       => (int) $job['done_rows'],
 				'total'           => (int) $job['total'],
 				'created'         => (int) $job['created'],
 				'updated'         => (int) $job['updated'],
@@ -330,13 +380,15 @@ class LAD_Importer {
 				'missing' => $this->count_missing_coords(),
 				'i18n'    => array(
 					/* translators: 1: rows done, 2: total rows */
-					'importing'   => __( 'Importing… %1$s of %2$s doctors.', 'locate-a-doctor' ),
+					'importing'       => __( 'Importing… %1$s of %2$s doctors.', 'locate-a-doctor' ),
 					/* translators: 1: created, 2: updated, 3: skipped */
-					'importDone'  => __( 'Import finished: %1$s created, %2$s updated, %3$s skipped.', 'locate-a-doctor' ),
+					'importDone'      => __( 'Import finished: %1$s created, %2$s updated, %3$s skipped.', 'locate-a-doctor' ),
 					/* translators: %s: doctors remaining */
-					'geocoding'   => __( 'Finding coordinates… %s doctors remaining.', 'locate-a-doctor' ),
-					'geocodeDone' => __( 'All doctors have coordinates. 🎉', 'locate-a-doctor' ),
-					'error'       => __( 'Something went wrong — please reload the page and try again.', 'locate-a-doctor' ),
+					'geocoding'       => __( 'Finding coordinates… %s doctors remaining.', 'locate-a-doctor' ),
+					'geocodeDone'     => __( 'All doctors have coordinates. 🎉', 'locate-a-doctor' ),
+					/* translators: %s: number of doctors that could not be matched */
+					'geocodeDoneFail' => __( 'Finished. %s doctors could not be matched — check their addresses and re-import to try again.', 'locate-a-doctor' ),
+					'error'           => __( 'Something went wrong — please reload the page and try again.', 'locate-a-doctor' ),
 				),
 			)
 		);

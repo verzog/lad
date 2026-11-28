@@ -119,7 +119,7 @@ while ( have_posts() ) :
 
 		<?php
 		$lad_content = get_the_content();
-		if ( '' !== trim( wp_strip_all_tags( $lad_content ) ) ) :
+		if ( '' !== trim( $lad_content ) ) :
 			?>
 			<div style="margin:1.5rem 0;"><?php the_content(); ?></div>
 			<?php
