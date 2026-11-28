@@ -13,6 +13,7 @@
 	var PanelBody = components.PanelBody;
 	var SelectControl = components.SelectControl;
 	var RangeControl = components.RangeControl;
+	var ToggleControl = components.ToggleControl;
 
 	blocks.registerBlockType( 'locate-a-doctor/map', {
 		title: __( 'Locate a Doctor Map', 'locate-a-doctor' ),
@@ -21,7 +22,9 @@
 		category: 'widgets',
 		attributes: {
 			region: { type: 'string', default: '' },
-			height: { type: 'number', default: 520 }
+			height: { type: 'number', default: 520 },
+			full: { type: 'boolean', default: false },
+			layout: { type: 'string', default: 'split' }
 		},
 
 		edit: function ( props ) {
@@ -52,6 +55,25 @@
 						max: 900,
 						onChange: function ( value ) {
 							props.setAttributes( { height: value } );
+						}
+					} ),
+					el( ToggleControl, {
+						label: __( 'Full width', 'locate-a-doctor' ),
+						help: __( 'Span the full width of the browser window.', 'locate-a-doctor' ),
+						checked: !! attrs.full,
+						onChange: function ( value ) {
+							props.setAttributes( { full: value } );
+						}
+					} ),
+					el( SelectControl, {
+						label: __( 'Layout', 'locate-a-doctor' ),
+						value: attrs.layout,
+						options: [
+							{ label: __( 'Map beside results', 'locate-a-doctor' ), value: 'split' },
+							{ label: __( 'Map above results (full-width map)', 'locate-a-doctor' ), value: 'stacked' }
+						],
+						onChange: function ( value ) {
+							props.setAttributes( { layout: value } );
 						}
 					} )
 				)

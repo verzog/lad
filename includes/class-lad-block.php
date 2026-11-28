@@ -70,6 +70,14 @@ class LAD_Block {
 						'type'    => 'number',
 						'default' => 520,
 					),
+					'full'   => array(
+						'type'    => 'boolean',
+						'default' => false,
+					),
+					'layout' => array(
+						'type'    => 'string',
+						'default' => 'split',
+					),
 				),
 			)
 		);
@@ -84,9 +92,17 @@ class LAD_Block {
 	public function render( $attributes ) {
 		$region = isset( $attributes['region'] ) ? sanitize_text_field( $attributes['region'] ) : '';
 		$height = isset( $attributes['height'] ) ? absint( $attributes['height'] ) : 520;
+		$full   = ! empty( $attributes['full'] ) ? 'yes' : '';
+		$layout = ( isset( $attributes['layout'] ) && 'stacked' === $attributes['layout'] ) ? 'stacked' : 'split';
 
 		return do_shortcode(
-			sprintf( '[locate_a_doctor region="%s" height="%d"]', esc_attr( $region ), $height )
+			sprintf(
+				'[locate_a_doctor region="%s" height="%d" full="%s" layout="%s"]',
+				esc_attr( $region ),
+				$height,
+				esc_attr( $full ),
+				esc_attr( $layout )
+			)
 		);
 	}
 }

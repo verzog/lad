@@ -97,8 +97,10 @@ class LAD_Shortcode {
 	public function render( $atts ) {
 		$atts = shortcode_atts(
 			array(
-				'region' => '',   // Region AU, NZ, or empty for all.
-				'height' => '520', // Map height in pixels.
+				'region' => '',     // Region AU, NZ, or empty for all.
+				'height' => '520',  // Map height in pixels.
+				'full'   => '',     // "yes" to span the full viewport width.
+				'layout' => 'split', // "split" (map beside results) or "stacked" (map full width, results below).
 			),
 			$atts,
 			'locate_a_doctor'
@@ -117,9 +119,17 @@ class LAD_Shortcode {
 		$height   = absint( $atts['height'] );
 		$region   = strtoupper( sanitize_text_field( $atts['region'] ) );
 
+		$classes = 'lad-app';
+		if ( in_array( strtolower( (string) $atts['full'] ), array( '1', 'yes', 'true', 'full' ), true ) ) {
+			$classes .= ' lad-full';
+		}
+		if ( 'stacked' === strtolower( (string) $atts['layout'] ) ) {
+			$classes .= ' lad-stacked';
+		}
+
 		ob_start();
 		?>
-		<div class="lad-app"
+		<div class="<?php echo esc_attr( $classes ); ?>"
 			data-rest="<?php echo esc_attr( $rest_url ); ?>"
 			data-region="<?php echo esc_attr( $region ); ?>"
 			data-lat="<?php echo esc_attr( get_option( 'lad_default_lat', '-25.2744' ) ); ?>"
