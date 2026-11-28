@@ -18,7 +18,7 @@
  * Plugin Name:       Locate a Doctor
  * Plugin URI:        https://github.com/verzog/lad
  * Description:       A searchable map directory of doctors (map pins, clustering, filtering, grid/list view, and "find doctors near me"). Doctors are stored as a custom post type and can be seeded from a CSV export. Uses Leaflet + OpenStreetMap, so no API key or billing is required.
- * Version:           1.7.0
+ * Version:           1.8.0
  * Requires at least: 6.4
  * Requires PHP:      8.1
  * Author:            Vernon Spain
@@ -45,7 +45,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * LAD_DIR      - the plugin folder path (with trailing slash).
  * LAD_URL      - the plugin folder URL (with trailing slash).
  */
-define( 'LAD_VERSION', '1.7.0' );
+define( 'LAD_VERSION', '1.8.0' );
 define( 'LAD_FILE', __FILE__ );
 define( 'LAD_DIR', plugin_dir_path( __FILE__ ) );
 define( 'LAD_URL', plugin_dir_url( __FILE__ ) );
@@ -60,6 +60,7 @@ require_once LAD_DIR . 'includes/class-lad-shortcode.php';
 require_once LAD_DIR . 'includes/class-lad-importer.php';
 require_once LAD_DIR . 'includes/class-lad-block.php';
 require_once LAD_DIR . 'includes/class-lad-single.php';
+require_once LAD_DIR . 'includes/class-lad-cleanup.php';
 
 /**
  * Boot the plugin: create one instance of each class and wire up its hooks.
@@ -78,6 +79,7 @@ function lad_bootstrap() {
 	new LAD_Importer();
 	new LAD_Block();
 	new LAD_Single();
+	new LAD_Cleanup();
 }
 add_action( 'plugins_loaded', 'lad_bootstrap' );
 
@@ -91,6 +93,9 @@ function lad_activate() {
 	// Register the post type now so its rewrite rules exist before we flush.
 	( new LAD_CPT() )->register_post_type();
 	flush_rewrite_rules();
+
+	// Schedule the daily purge of long-trashed doctors.
+	LAD_Cleanup::activate();
 }
 register_activation_hook( __FILE__, 'lad_activate' );
 
@@ -101,5 +106,8 @@ register_activation_hook( __FILE__, 'lad_activate' );
  */
 function lad_deactivate() {
 	flush_rewrite_rules();
+
+	// Stop the daily purge; nothing should run while the plugin is inactive.
+	LAD_Cleanup::deactivate();
 }
 register_deactivation_hook( __FILE__, 'lad_deactivate' );

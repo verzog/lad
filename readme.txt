@@ -4,7 +4,7 @@ Tags: map, directory, doctors, leaflet, locator
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.7.0
+Stable tag: 1.8.0
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -71,6 +71,16 @@ columns. These headers are recognised automatically:
 Because the export already has Latitude/Longitude, no geocoding is needed.
 
 == Changelog ==
+
+= 1.8.0 =
+* Optional "remove doctors not in this file" step on import, for enforcing
+  opt-outs and clearing doctors who have left. It is off until enabled in
+  Settings (a deliberate kill-switch), asks you to confirm the number before
+  removing anything, and compares against either the regions in the file or the
+  whole directory (your choice per import). Removed doctors are moved to Trash
+  and permanently deleted after 7 days by a daily cleanup task, so a mistake can
+  be undone from the Trash in the meantime. Doctors added by hand are never
+  touched. Opting a doctor out this way also removes all of their locations.
 
 = 1.7.0 =
 * Redesigned the doctor profile page into a branded card: a photo/clinic/
