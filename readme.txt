@@ -4,7 +4,7 @@ Tags: map, directory, doctors, leaflet, locator
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.8.0
+Stable tag: 1.8.1
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -71,6 +71,11 @@ columns. These headers are recognised automatically:
 Because the export already has Latitude/Longitude, no geocoding is needed.
 
 == Changelog ==
+
+= 1.8.1 =
+* Each doctor profile now also has an "Open in Google Maps" link next to the
+  map (the embedded map stays OpenStreetMap), for visitors who prefer Google
+  Maps for directions.
 
 = 1.8.0 =
 * Optional "remove doctors not in this file" step on import, for enforcing
