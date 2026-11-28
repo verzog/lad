@@ -383,11 +383,11 @@ class LAD_Importer {
 					'importing'       => __( 'Importing… %1$s of %2$s doctors.', 'locate-a-doctor' ),
 					/* translators: 1: created, 2: updated, 3: skipped */
 					'importDone'      => __( 'Import finished: %1$s created, %2$s updated, %3$s skipped.', 'locate-a-doctor' ),
-					/* translators: %s: doctors remaining */
-					'geocoding'       => __( 'Finding coordinates… %s doctors remaining.', 'locate-a-doctor' ),
+					/* translators: %1$s: doctors remaining */
+					'geocoding'       => __( 'Finding coordinates… %1$s doctors remaining.', 'locate-a-doctor' ),
 					'geocodeDone'     => __( 'All doctors have coordinates. 🎉', 'locate-a-doctor' ),
-					/* translators: %s: number of doctors that could not be matched */
-					'geocodeDoneFail' => __( 'Finished. %s doctors could not be matched — check their addresses and re-import to try again.', 'locate-a-doctor' ),
+					/* translators: %1$s: number of doctors that could not be matched */
+					'geocodeDoneFail' => __( 'Finished. %1$s doctors could not be matched — check their addresses and re-import to try again.', 'locate-a-doctor' ),
 					'error'           => __( 'Something went wrong — please reload the page and try again.', 'locate-a-doctor' ),
 				),
 			)
