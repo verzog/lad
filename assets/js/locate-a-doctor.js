@@ -104,6 +104,13 @@
 		this.cluster = L.markerClusterGroup();
 		this.map.addLayer( this.cluster );
 
+		// Keep the card list in step with the map: re-render the cards whenever the
+		// map is panned or zoomed, so the list shows the doctors currently in view
+		// instead of one very long list.
+		this.map.on( 'moveend', function () {
+			self.renderCards();
+		} );
+
 		// Wire up the controls.
 		if ( this.searchEl ) {
 			this.searchEl.addEventListener( 'input', function () {
@@ -286,24 +293,46 @@
 		return wrap;
 	};
 
-	/** Render the result cards. */
+	/**
+	 * The filtered doctors that should appear in the card list right now: those
+	 * whose pin is within the current map view. Doctors without coordinates can't
+	 * be placed on the map, so they are always listed rather than hidden.
+	 */
+	LadApp.prototype.visibleCards = function () {
+		var bounds = this.map ? this.map.getBounds() : null;
+		if ( ! bounds ) {
+			return this.filtered;
+		}
+		return this.filtered.filter( function ( d ) {
+			if ( d.lat == null || d.lng == null ) {
+				return true;
+			}
+			return bounds.contains( [ d.lat, d.lng ] );
+		} );
+	};
+
+	/** Render the result cards for the doctors currently in view. */
 	LadApp.prototype.renderCards = function () {
 		var self = this;
+		var list = this.visibleCards();
 		this.resultsEl.innerHTML = '';
 
-		if ( ! this.filtered.length ) {
-			this.resultsEl.appendChild(
-				el( 'p', 'lad-no-results', t( 'noResults', 'No doctors match your search.' ) )
-			);
-			this.setStatus( t( 'noResults', 'No doctors match your search.' ) );
+		if ( ! list.length ) {
+			// Distinguish "nothing matches your search" from "nothing in this part
+			// of the map" so the visitor knows to zoom out rather than retype.
+			var message = this.filtered.length
+				? t( 'noneInView', 'No doctors in this part of the map — zoom out or move the map.' )
+				: t( 'noResults', 'No doctors match your search.' );
+			this.resultsEl.appendChild( el( 'p', 'lad-no-results', message ) );
+			this.setStatus( message );
 			return;
 		}
 
 		this.setStatus(
-			t( 'resultsCount', '%d doctors found' ).replace( '%d', this.filtered.length )
+			t( 'resultsCount', '%d doctors found' ).replace( '%d', list.length )
 		);
 
-		this.filtered.forEach( function ( d ) {
+		list.forEach( function ( d ) {
 			self.resultsEl.appendChild( self.cardEl( d ) );
 		} );
 	};
