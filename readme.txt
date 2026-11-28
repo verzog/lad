@@ -78,6 +78,9 @@ Because the export already has Latitude/Longitude, no geocoding is needed.
   (location_id) to the CSV — e.g. the SCCA workplace address number — and the
   importer keeps one record per doctor+location instead of collapsing them.
   Doctors imported before this (iMIS ID only) are migrated, not duplicated.
+* A GeocodeAddress column (from the iMIS Smart Maps multi-location export) is
+  used as both the clinic address and the per-location key, so that export
+  works without adding or duplicating any column.
 * Opting a doctor out now unpublishes all of their locations.
 * The front-end search now also matches the full address.
 

@@ -572,7 +572,9 @@ class LAD_Importer {
 			$address = trim( $l1 . $joiner . $l2 );
 		}
 		if ( '' === $address ) {
-			$address = $get( 'fulladdress' );
+			// FullAddress (iMIS), or GeocodeAddress (iMIS Smart Maps multi-location
+			// export, whose one address column also serves as the location key below).
+			$address = $get( 'fulladdress', 'geocodeaddress' );
 		}
 
 		return array(
@@ -592,7 +594,7 @@ class LAD_Importer {
 			'photo_url'     => $get( 'photo_url', 'photo', 'image' ),
 			'bio'           => $get( 'bio' ),
 			'imis_id'       => $get( 'imisid', 'imis_id', 'id' ),
-			'location_id'   => $get( 'location_id', 'locationid', 'location' ),
+			'location_id'   => $get( 'location_id', 'locationid', 'location', 'geocodeaddress' ),
 			'address_type'  => $get( 'address_type', 'addresstype', 'address_purpose', 'addresspurpose', 'purpose' ),
 			'optout'        => $get( 'optout', 'opt_out', 'donotpublish', 'do_not_publish', 'donotshow' ),
 		);
@@ -965,7 +967,7 @@ class LAD_Importer {
 				<li><?php esc_html_e( 'If latitude and longitude are blank, use the Geocoding tool below to fill them in from the address.', 'locate-a-doctor' ); ?></li>
 				<li><?php esc_html_e( 'Re-importing updates existing doctors, matched by iMIS ID, then website, then email, then name.', 'locate-a-doctor' ); ?></li>
 				<li><?php esc_html_e( 'For more than one accreditation, separate them with a | (pipe) character.', 'locate-a-doctor' ); ?></li>
-				<li><?php esc_html_e( 'For a doctor who works at more than one clinic, add a location_id column (a unique id per clinic, e.g. the workplace address number) so each clinic becomes its own pin.', 'locate-a-doctor' ); ?></li>
+				<li><?php esc_html_e( 'For a doctor who works at more than one clinic, add a location_id column (a unique id per clinic, e.g. the workplace address number) so each clinic becomes its own pin. A GeocodeAddress column is used for this automatically, so the iMIS Smart Maps multi-location export needs no extra column.', 'locate-a-doctor' ); ?></li>
 			</ul>
 
 			<p><strong><?php esc_html_e( 'iMIS Smart Maps export:', 'locate-a-doctor' ); ?></strong> <?php esc_html_e( 'you can upload the CSV straight from the iMIS query without renaming anything. Large files are imported in small batches, so there is no need to split them up.', 'locate-a-doctor' ); ?></p>
