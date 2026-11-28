@@ -1,23 +1,40 @@
 <?php
+// This file is part of Locate a Doctor, a WordPress plugin.
+//
+// Locate a Doctor is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Locate a Doctor is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Locate a Doctor.  If not, see <https://www.gnu.org/licenses/>.
+
 /**
  * Plugin Name:       Locate a Doctor
- * Plugin URI:        https://www.skincancercollege.org/
+ * Plugin URI:        https://github.com/verzog/lad
  * Description:       A searchable map directory of doctors (map pins, clustering, filtering, grid/list view, and "find doctors near me"). Doctors are stored as a custom post type and can be seeded from a CSV export. Uses Leaflet + OpenStreetMap, so no API key or billing is required.
  * Version:           1.4.0
  * Requires at least: 6.4
  * Requires PHP:      8.1
- * Author:            Skin Cancer College Australasia
- * License:           GPL-2.0-or-later
- * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
+ * Author:            Vernon Spain
+ * License:           GPL-3.0-or-later
+ * License URI:       https://www.gnu.org/licenses/gpl-3.0.html
  * Text Domain:       locate-a-doctor
  * Domain Path:       /languages
  *
- * @package LocateADoctor
+ * @package    LocateADoctor
+ * @copyright  2026 Vernon Spain
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 // Stop anyone loading this file directly outside of WordPress.
 if ( ! defined( 'ABSPATH' ) ) {
-    exit;
+	exit;
 }
 
 /**
@@ -52,13 +69,13 @@ require_once LAD_DIR . 'includes/class-lad-block.php';
  * @return void
  */
 function lad_bootstrap() {
-    new LAD_CPT();
-    new LAD_Meta();
-    new LAD_Settings();
-    new LAD_Rest();
-    new LAD_Shortcode();
-    new LAD_Importer();
-    new LAD_Block();
+	new LAD_CPT();
+	new LAD_Meta();
+	new LAD_Settings();
+	new LAD_Rest();
+	new LAD_Shortcode();
+	new LAD_Importer();
+	new LAD_Block();
 }
 add_action( 'plugins_loaded', 'lad_bootstrap' );
 
@@ -69,9 +86,9 @@ add_action( 'plugins_loaded', 'lad_bootstrap' );
  * @return void
  */
 function lad_activate() {
-    // Register the post type now so its rewrite rules exist before we flush.
-    ( new LAD_CPT() )->register_post_type();
-    flush_rewrite_rules();
+	// Register the post type now so its rewrite rules exist before we flush.
+	( new LAD_CPT() )->register_post_type();
+	flush_rewrite_rules();
 }
 register_activation_hook( __FILE__, 'lad_activate' );
 
@@ -81,6 +98,6 @@ register_activation_hook( __FILE__, 'lad_activate' );
  * @return void
  */
 function lad_deactivate() {
-    flush_rewrite_rules();
+	flush_rewrite_rules();
 }
 register_deactivation_hook( __FILE__, 'lad_deactivate' );

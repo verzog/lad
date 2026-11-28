@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ruleset name="Locate a Doctor">
+    <description>WordPress Coding Standards for the Locate a Doctor plugin.</description>
+
+    <file>.</file>
+    <exclude-pattern>/vendor/*</exclude-pattern>
+    <exclude-pattern>/node_modules/*</exclude-pattern>
+    <exclude-pattern>/examples/*</exclude-pattern>
+
+    <arg name="extensions" value="php"/>
+    <arg name="colors"/>
+    <arg value="sp"/>
+
+    <!-- Lowest supported versions: the plugin header's "Requires PHP" and "Requires at least". -->
+    <config name="testVersion" value="8.1-"/>
+    <config name="minimum_wp_version" value="6.4"/>
+
+    <rule ref="WordPress">
+        <!-- The GPL licence header comes first, so the docblock is not the file comment. -->
+        <exclude name="Squiz.Commenting.FileComment.WrongStyle"/>
+        <!-- House style uses short arrays ([]), not array(). -->
+        <exclude name="Universal.Arrays.DisallowShortArraySyntax"/>
+        <!-- The plugin's released prefix is "lad"/"LAD" (its CPT lad_doctor, _lad_ meta keys,
+             lad_* options and lad/v1 REST route are already in use). WPCS wants a prefix of at
+             least four characters; renaming after release would break stored data, so the
+             prefix rule is not applied here. -->
+        <exclude name="WordPress.NamingConventions.PrefixAllGlobals"/>
+        <!-- meta_key/meta_value/meta_query are used deliberately against a small directory
+             (hundreds of doctors); the "slow query" advisory does not apply. -->
+        <exclude name="WordPress.DB.SlowDBQuery"/>
+    </rule>
+    <rule ref="PHPCompatibilityWP"/>
+
+    <rule ref="WordPress.WP.I18n">
+        <properties>
+            <property name="text_domain" type="array">
+                <element value="locate-a-doctor"/>
+            </property>
+        </properties>
+    </rule>
+
+    <!-- Test classes follow the WordPress test-suite naming (test-*.php, Test_* classes). -->
+    <rule ref="WordPress.Files.FileName.InvalidClassFileName">
+        <exclude-pattern>/tests/*</exclude-pattern>
+    </rule>
+</ruleset>
