@@ -88,7 +88,7 @@ class LAD_CPT {
 			'supports'      => array( 'title', 'editor', 'thumbnail' ),
 		);
 
-		register_post_type( self::POST_TYPE, $args );
+		register_post_type( self::POST_TYPE, $args ); // phpcs:ignore WordPress.NamingConventions.ValidPostTypeSlug.NotStringLiteral -- Slug is the class constant lad_doctor.
 	}
 
 	/**
