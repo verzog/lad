@@ -31,7 +31,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-$lad_id  = get_the_ID();
+// Normally the current post in the loop; in the admin "Profile preview" box there
+// is no loop, so LAD_Single passes the doctor's ID through this global instead.
+$lad_id  = isset( $GLOBALS['lad_preview_post_id'] )
+	? (int) $GLOBALS['lad_preview_post_id']
+	: get_the_ID();
 $lad_p   = LAD_Meta::PREFIX;
 $lad_get = static function ( $key ) use ( $lad_id, $lad_p ) {
 	return (string) get_post_meta( $lad_id, $lad_p . $key, true );

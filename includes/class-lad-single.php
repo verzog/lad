@@ -43,6 +43,13 @@ class LAD_Single {
 		// after wpautop/do_blocks, so the stored bio arrives fully rendered.
 		add_filter( 'the_content', array( $this, 'render_profile' ), 20 );
 		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_assets' ) );
+
+		// A read-only preview of the finished profile on the doctor edit screen, so
+		// someone entering a doctor by hand can see what the public page will look
+		// like. It renders the same template from the saved values, so it never
+		// drifts from the live page; it redraws when the doctor is saved.
+		add_action( 'add_meta_boxes_' . LAD_CPT::POST_TYPE, array( $this, 'add_preview_box' ) );
+		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_admin_assets' ) );
 	}
 
 	/**
@@ -67,6 +74,96 @@ class LAD_Single {
 				),
 			)
 		);
+	}
+
+	/**
+	 * Register the "Profile preview" box on the doctor edit screen.
+	 *
+	 * Placed below the "Doctor details" fields (normal context, low priority) so a
+	 * person fills the fields in, saves, and sees the finished card beneath them.
+	 *
+	 * @return void
+	 */
+	public function add_preview_box() {
+		add_meta_box(
+			'lad-profile-preview',
+			__( 'Profile preview', 'locate-a-doctor' ),
+			array( $this, 'render_preview_box' ),
+			LAD_CPT::POST_TYPE,
+			'normal',
+			'low'
+		);
+	}
+
+	/**
+	 * Load the profile styles on the doctor edit screen so the preview box matches
+	 * the public page, plus a little framing for the preview itself.
+	 *
+	 * @param string $hook The current admin page (e.g. "post.php").
+	 * @return void
+	 */
+	public function enqueue_admin_assets( $hook ) {
+		if ( 'post.php' !== $hook && 'post-new.php' !== $hook ) {
+			return;
+		}
+		$screen = get_current_screen();
+		if ( ! $screen || LAD_CPT::POST_TYPE !== $screen->post_type ) {
+			return;
+		}
+
+		wp_enqueue_style( 'lad-profile', LAD_URL . 'assets/css/profile.css', array(), LAD_VERSION );
+		wp_add_inline_style(
+			'lad-profile',
+			'.lad-admin-preview__hint{color:#646970;margin:0 4px 8px}'
+				. '.lad-admin-preview__name{font-size:1.8rem;line-height:1.2;margin:.4rem 0 0;'
+				. 'text-align:center;color:#442980}'
+				. '.lad-admin-preview .lad-profile{margin:.5rem auto}'
+		);
+	}
+
+	/**
+	 * Draw the finished profile card inside the edit screen, from the doctor's
+	 * saved values. The public template prints no name (the theme does), so the
+	 * name is shown here above the card to complete the preview.
+	 *
+	 * @param WP_Post $post The doctor being edited.
+	 * @return void
+	 */
+	public function render_preview_box( $post ) {
+		if ( 'auto-draft' === $post->post_status ) {
+			printf(
+				'<p class="lad-admin-preview__hint">%s</p>',
+				esc_html__( 'Fill in the details and save a draft to preview the finished profile.', 'locate-a-doctor' )
+			);
+			return;
+		}
+
+		$template = LAD_DIR . 'templates/single-lad-doctor.php';
+		if ( ! file_exists( $template ) ) {
+			return;
+		}
+
+		// Render the bio (post content) the way the front end does, without
+		// re-entering our own the_content filter (it ignores admin requests).
+		$GLOBALS['lad_profile_bio'] = wpautop( do_blocks( (string) $post->post_content ) );
+
+		// There is no loop on the edit screen, so tell the template which doctor to
+		// read (it falls back to get_the_ID() on the front end).
+		$GLOBALS['lad_preview_post_id'] = (int) $post->ID;
+
+		echo '<div class="lad-admin-preview">';
+		printf(
+			'<p class="lad-admin-preview__hint">%s</p>',
+			esc_html__( 'This is how the public profile will look. Save the doctor to refresh it.', 'locate-a-doctor' )
+		);
+		printf(
+			'<h2 class="lad-admin-preview__name">%s</h2>',
+			esc_html( get_the_title( $post->ID ) )
+		);
+		include $template;
+		echo '</div>';
+
+		unset( $GLOBALS['lad_profile_bio'], $GLOBALS['lad_preview_post_id'] );
 	}
 
 	/**
