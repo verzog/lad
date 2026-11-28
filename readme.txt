@@ -77,6 +77,16 @@ Because the export already has Latitude/Longitude, no geocoding is needed.
   map (the embedded map stays OpenStreetMap), for visitors who prefer Google
   Maps for directions.
 
+= 1.8.0 =
+* Optional "remove doctors not in this file" step on import, for enforcing
+  opt-outs and clearing doctors who have left. It is off until enabled in
+  Settings (a deliberate kill-switch), asks you to confirm the number before
+  removing anything, and compares against either the regions in the file or the
+  whole directory (your choice per import). Removed doctors are moved to Trash
+  and permanently deleted after 7 days by a daily cleanup task, so a mistake can
+  be undone from the Trash in the meantime. Doctors added by hand are never
+  touched. Opting a doctor out this way also removes all of their locations.
+
 = 1.7.1 =
 * The directory list now follows the map: it shows the doctors currently in
   view and updates as you zoom or pan, instead of one very long list. Doctors

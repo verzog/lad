@@ -60,6 +60,7 @@ require_once LAD_DIR . 'includes/class-lad-shortcode.php';
 require_once LAD_DIR . 'includes/class-lad-importer.php';
 require_once LAD_DIR . 'includes/class-lad-block.php';
 require_once LAD_DIR . 'includes/class-lad-single.php';
+require_once LAD_DIR . 'includes/class-lad-cleanup.php';
 
 /**
  * Boot the plugin: create one instance of each class and wire up its hooks.
@@ -78,6 +79,7 @@ function lad_bootstrap() {
 	new LAD_Importer();
 	new LAD_Block();
 	new LAD_Single();
+	new LAD_Cleanup();
 }
 add_action( 'plugins_loaded', 'lad_bootstrap' );
 
@@ -91,6 +93,9 @@ function lad_activate() {
 	// Register the post type now so its rewrite rules exist before we flush.
 	( new LAD_CPT() )->register_post_type();
 	flush_rewrite_rules();
+
+	// Schedule the daily purge of long-trashed doctors.
+	LAD_Cleanup::activate();
 }
 register_activation_hook( __FILE__, 'lad_activate' );
 
@@ -101,5 +106,8 @@ register_activation_hook( __FILE__, 'lad_activate' );
  */
 function lad_deactivate() {
 	flush_rewrite_rules();
+
+	// Stop the daily purge; nothing should run while the plugin is inactive.
+	LAD_Cleanup::deactivate();
 }
 register_deactivation_hook( __FILE__, 'lad_deactivate' );
