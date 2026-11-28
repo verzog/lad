@@ -4,7 +4,7 @@ Tags: map, directory, doctors, leaflet, locator
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.5.0
+Stable tag: 1.6.0
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -71,6 +71,18 @@ columns. These headers are recognised automatically:
 Because the export already has Latitude/Longitude, no geocoding is needed.
 
 == Changelog ==
+
+= 1.6.0 =
+* Multiple practice locations: a doctor who works at several clinics can now
+  appear at each one (a pin per clinic). Add a per-location id column
+  (location_id) to the CSV — e.g. the SCCA workplace address number — and the
+  importer keeps one record per doctor+location instead of collapsing them.
+  Doctors imported before this (iMIS ID only) are migrated, not duplicated.
+* A GeocodeAddress column (from the iMIS Smart Maps multi-location export) is
+  used as both the clinic address and the per-location key, so that export
+  works without adding or duplicating any column.
+* Opting a doctor out now unpublishes all of their locations.
+* The front-end search now also matches the full address.
 
 = 1.5.0 =
 * Import and geocoding now run in small automatic batches driven by the browser

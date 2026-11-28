@@ -131,6 +131,10 @@ class LAD_Meta {
 		// It is not shown in the fields list, so add it here.
 		$keys[] = 'imis_id';
 
+		// A per-practice location id (e.g. the SCCA workplace address number), so a
+		// doctor who works at several clinics can have one record (and one pin) each.
+		$keys[] = 'location_id';
+
 		foreach ( $keys as $key ) {
 			register_post_meta(
 				LAD_CPT::POST_TYPE,
