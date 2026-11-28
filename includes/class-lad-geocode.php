@@ -44,25 +44,77 @@ class LAD_Geocode {
 	public static function build_address( $post_id ) {
 		$p = LAD_Meta::PREFIX;
 
-		$region  = get_post_meta( $post_id, $p . 'region', true );
-		$country = '';
-		if ( '' !== $region ) {
-			$upper   = strtoupper( $region );
-			$country = ( 'NZ' === $upper ) ? 'New Zealand' : ( ( 'AU' === $upper ) ? 'Australia' : $region );
-		}
-
-		$parts = array(
-			get_post_meta( $post_id, $p . 'address', true ),
-			get_post_meta( $post_id, $p . 'suburb', true ),
-			get_post_meta( $post_id, $p . 'state', true ),
-			get_post_meta( $post_id, $p . 'postcode', true ),
-			$country,
+		return self::assemble(
+			array(
+				get_post_meta( $post_id, $p . 'address', true ),
+				get_post_meta( $post_id, $p . 'suburb', true ),
+				get_post_meta( $post_id, $p . 'state', true ),
+				get_post_meta( $post_id, $p . 'postcode', true ),
+				self::country_name( get_post_meta( $post_id, $p . 'region', true ) ),
+			)
 		);
+	}
 
-		// Drop empty parts and join with commas.
-		$parts = array_filter( array_map( 'trim', $parts ) );
+	/**
+	 * A coarser, suburb-level address (no street line) used as a fallback when the
+	 * full street address can't be matched — so a messy street still drops a pin in
+	 * the right town rather than failing outright.
+	 *
+	 * @param int $post_id The doctor post ID.
+	 * @return string
+	 */
+	public static function build_locality( $post_id ) {
+		$p = LAD_Meta::PREFIX;
 
-		return implode( ', ', $parts );
+		return self::assemble(
+			array(
+				get_post_meta( $post_id, $p . 'suburb', true ),
+				get_post_meta( $post_id, $p . 'state', true ),
+				get_post_meta( $post_id, $p . 'postcode', true ),
+				self::country_name( get_post_meta( $post_id, $p . 'region', true ) ),
+			)
+		);
+	}
+
+	/**
+	 * Turn a region (AU/NZ/…) into a country name for the geocoder.
+	 *
+	 * @param string $region The stored region value.
+	 * @return string
+	 */
+	private static function country_name( $region ) {
+		$region = trim( (string) $region );
+		if ( '' === $region ) {
+			return '';
+		}
+		$upper = strtoupper( $region );
+		return ( 'NZ' === $upper ) ? 'New Zealand' : ( ( 'AU' === $upper ) ? 'Australia' : $region );
+	}
+
+	/**
+	 * Join address parts with commas, skipping any part already contained in what
+	 * has been added so far. This stops a full address line (e.g. the iMIS
+	 * GeocodeAddress, which already includes the suburb, state and postcode) from
+	 * being repeated — the duplication confuses the geocoder and causes misses.
+	 *
+	 * @param array<int, string> $parts The ordered address parts.
+	 * @return string
+	 */
+	private static function assemble( $parts ) {
+		$out  = '';
+		$seen = '';
+		foreach ( $parts as $part ) {
+			$part = trim( (string) $part );
+			if ( '' === $part ) {
+				continue;
+			}
+			if ( '' !== $seen && false !== stripos( $seen, $part ) ) {
+				continue;
+			}
+			$out   = ( '' === $out ) ? $part : $out . ', ' . $part;
+			$seen .= ' ' . $part;
+		}
+		return $out;
 	}
 
 	/**
@@ -72,20 +124,28 @@ class LAD_Geocode {
 	 * @return bool True if coordinates were found and saved.
 	 */
 	public static function geocode_post( $post_id ) {
-		$address = self::build_address( $post_id );
-		if ( '' === $address ) {
-			return false;
+		// Try the full street address first; if it can't be matched, fall back to a
+		// suburb-level lookup so the pin still lands in the right town.
+		$queries = array();
+		$full    = self::build_address( $post_id );
+		if ( '' !== $full ) {
+			$queries[] = $full;
+		}
+		$locality = self::build_locality( $post_id );
+		if ( '' !== $locality && ! in_array( $locality, $queries, true ) ) {
+			$queries[] = $locality;
 		}
 
-		$coords = self::geocode_address( $address );
-		if ( ! $coords ) {
-			return false;
+		foreach ( $queries as $query ) {
+			$coords = self::geocode_address( $query );
+			if ( $coords ) {
+				update_post_meta( $post_id, LAD_Meta::PREFIX . 'latitude', (string) $coords['lat'] );
+				update_post_meta( $post_id, LAD_Meta::PREFIX . 'longitude', (string) $coords['lng'] );
+				return true;
+			}
 		}
 
-		update_post_meta( $post_id, LAD_Meta::PREFIX . 'latitude', (string) $coords['lat'] );
-		update_post_meta( $post_id, LAD_Meta::PREFIX . 'longitude', (string) $coords['lng'] );
-
-		return true;
+		return false;
 	}
 
 	/**

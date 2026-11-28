@@ -4,7 +4,7 @@ Tags: map, directory, doctors, leaflet, locator
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.6.1
+Stable tag: 1.6.2
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -71,6 +71,15 @@ columns. These headers are recognised automatically:
 Because the export already has Latitude/Longitude, no geocoding is needed.
 
 == Changelog ==
+
+= 1.6.2 =
+* Geocoding is much more reliable: the address sent to the geocoder no longer
+  repeats the suburb/state/postcode that a full address line (e.g. the iMIS
+  GeocodeAddress) already contains — that duplication was causing many lookups
+  to fail. If the full street address still can't be matched, the geocoder now
+  falls back to a suburb-level lookup so the pin lands in the right town.
+* Fixed the geocoding progress messages showing a literal "%s" instead of the
+  number of doctors remaining / not matched.
 
 = 1.6.1 =
 * The doctor profile page now renders inside the active theme, so it keeps the
