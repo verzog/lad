@@ -89,6 +89,17 @@ Re-imports match an existing doctor by **iMIS ID first**, then website, then ema
 then exact name — but a website/email/name match is rejected if the existing post
 has a *different* iMIS ID (so two doctors sharing a clinic contact never merge).
 
+**Multiple practice locations.** A doctor who works at several clinics gets one
+record (one pin) *per location*. When a row carries a `location_id` (e.g. the SCCA
+workplace address number, hidden meta `_lad_location_id`), the match key becomes
+**iMIS ID + location_id**: an exact match updates that location, a legacy record
+with the same iMIS ID but no location_id yet is absorbed (migrating pre-1.6.0
+single-location doctors without duplicating them), otherwise a new record is
+created. Opt-out/non-practice drafts *every* record for that iMIS ID. The source
+SCCA view returns one row per workplace, so don't DISTINCT that away — each row is
+a real location; alias the workplace address as `address`, the workplace name as
+`clinic`, and the workplace address number as `location_id`.
+
 ## Privacy — treat as load-bearing
 
 This is a **public** directory. Protections, in the importer:

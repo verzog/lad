@@ -497,6 +497,12 @@ class LAD_Importer {
 			update_post_meta( $post_id, $p . 'imis_id', sanitize_text_field( $row['imis_id'] ) );
 		}
 
+		// Store the per-practice location id, so a doctor who works at several
+		// clinics keeps one record (and one pin) per location on re-import.
+		if ( '' !== $row['location_id'] ) {
+			update_post_meta( $post_id, $p . 'location_id', sanitize_text_field( $row['location_id'] ) );
+		}
+
 		// Accreditation -> taxonomy term(s), separated by "|". Only touch the
 		// terms when the CSV actually has an accreditation column: a blank value
 		// in that column clears the terms (so removed qualifications disappear),
@@ -580,6 +586,7 @@ class LAD_Importer {
 			'photo_url'     => $get( 'photo_url', 'photo', 'image' ),
 			'bio'           => $get( 'bio' ),
 			'imis_id'       => $get( 'imisid', 'imis_id', 'id' ),
+			'location_id'   => $get( 'location_id', 'locationid', 'location' ),
 			'address_type'  => $get( 'address_type', 'addresstype', 'address_purpose', 'addresspurpose', 'purpose' ),
 			'optout'        => $get( 'optout', 'opt_out', 'donotpublish', 'do_not_publish', 'donotshow' ),
 		);
@@ -648,6 +655,69 @@ class LAD_Importer {
 	 */
 	private function find_existing( $row ) {
 		$p = LAD_Meta::PREFIX;
+
+		// 0. Multi-practice: when the row carries a per-location id, a doctor may have
+		// several records — one per clinic. Match the exact doctor + location. If none,
+		// absorb a legacy record that has this iMIS ID but no location id yet (so the
+		// doctors imported before this feature don't get duplicated). Otherwise return
+		// null, so a new record (a new pin) is created for this location.
+		if ( '' !== $row['location_id'] && '' !== $row['imis_id'] ) {
+			$exact = get_posts(
+				array(
+					'post_type'      => LAD_CPT::POST_TYPE,
+					'post_status'    => 'any',
+					'posts_per_page' => 1,
+					'fields'         => 'ids',
+					'meta_query'     => array(
+						'relation' => 'AND',
+						array(
+							'key'   => $p . 'imis_id',
+							'value' => $row['imis_id'],
+						),
+						array(
+							'key'   => $p . 'location_id',
+							'value' => $row['location_id'],
+						),
+					),
+				)
+			);
+			if ( ! empty( $exact ) ) {
+				return (int) $exact[0];
+			}
+
+			$legacy = get_posts(
+				array(
+					'post_type'      => LAD_CPT::POST_TYPE,
+					'post_status'    => 'any',
+					'posts_per_page' => 1,
+					'fields'         => 'ids',
+					'meta_query'     => array(
+						'relation' => 'AND',
+						array(
+							'key'   => $p . 'imis_id',
+							'value' => $row['imis_id'],
+						),
+						array(
+							'relation' => 'OR',
+							array(
+								'key'     => $p . 'location_id',
+								'compare' => 'NOT EXISTS',
+							),
+							array(
+								'key'     => $p . 'location_id',
+								'value'   => '',
+								'compare' => '=',
+							),
+						),
+					),
+				)
+			);
+			if ( ! empty( $legacy ) ) {
+				return (int) $legacy[0];
+			}
+
+			return null;
+		}
 
 		// 1. The stable iMIS ID is authoritative — an exact match is the doctor.
 		if ( ! empty( $row['imis_id'] ) ) {
@@ -731,6 +801,30 @@ class LAD_Importer {
 	 * @return void
 	 */
 	private function unpublish_existing( $row ) {
+		// When we know the iMIS ID, draft every published record for that doctor —
+		// all of their practice locations — so withdrawn consent applies everywhere.
+		if ( '' !== $row['imis_id'] ) {
+			$posts = get_posts(
+				array(
+					'post_type'      => LAD_CPT::POST_TYPE,
+					'post_status'    => 'publish',
+					'posts_per_page' => 100,
+					'fields'         => 'ids',
+					'meta_key'       => LAD_Meta::PREFIX . 'imis_id',
+					'meta_value'     => $row['imis_id'],
+				)
+			);
+			foreach ( $posts as $pid ) {
+				wp_update_post(
+					array(
+						'ID'          => $pid,
+						'post_status' => 'draft',
+					)
+				);
+			}
+			return;
+		}
+
 		$existing = $this->find_existing( $row );
 		if ( $existing && 'publish' === get_post_status( $existing ) ) {
 			wp_update_post(
@@ -864,6 +958,7 @@ class LAD_Importer {
 				<li><?php esc_html_e( 'If latitude and longitude are blank, use the Geocoding tool below to fill them in from the address.', 'locate-a-doctor' ); ?></li>
 				<li><?php esc_html_e( 'Re-importing updates existing doctors, matched by iMIS ID, then website, then email, then name.', 'locate-a-doctor' ); ?></li>
 				<li><?php esc_html_e( 'For more than one accreditation, separate them with a | (pipe) character.', 'locate-a-doctor' ); ?></li>
+				<li><?php esc_html_e( 'For a doctor who works at more than one clinic, add a location_id column (a unique id per clinic, e.g. the workplace address number) so each clinic becomes its own pin.', 'locate-a-doctor' ); ?></li>
 			</ul>
 
 			<p><strong><?php esc_html_e( 'iMIS Smart Maps export:', 'locate-a-doctor' ); ?></strong> <?php esc_html_e( 'you can upload the CSV straight from the iMIS query without renaming anything. Large files are imported in small batches, so there is no need to split them up.', 'locate-a-doctor' ); ?></p>

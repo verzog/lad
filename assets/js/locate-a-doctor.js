@@ -195,7 +195,7 @@
 		this.filtered = this.doctors.filter( function ( d ) {
 			// Text match across a few useful fields.
 			if ( term ) {
-				var haystack = [ d.name, d.clinic, d.suburb, d.postcode, d.state ]
+				var haystack = [ d.name, d.clinic, d.address, d.suburb, d.postcode, d.state ]
 					.join( ' ' )
 					.toLowerCase();
 				if ( haystack.indexOf( term ) === -1 ) {
