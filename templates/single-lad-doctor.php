@@ -195,17 +195,27 @@ $lad_actions = static function () use ( $lad_back, $lad_email, $lad_permalink, $
 			$lad_latf,
 			$lad_lngf
 		);
+		// A Google Maps link too — some visitors prefer it for directions, even
+		// though the embedded map is OpenStreetMap.
+		$lad_gmap = 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode( $lad_latf . ',' . $lad_lngf );
 		?>
 		<div class="lad-profile__map">
 			<iframe title="<?php esc_attr_e( 'Map', 'locate-a-doctor' ); ?>" src="<?php echo esc_url( $lad_embed ); ?>" loading="lazy"></iframe>
 			<p class="lad-profile__maplink">
 				<a href="<?php echo esc_url( $lad_large ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'View larger map', 'locate-a-doctor' ); ?></a>
+				&nbsp;&middot;&nbsp;
+				<a href="<?php echo esc_url( $lad_gmap ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Open in Google Maps', 'locate-a-doctor' ); ?></a>
 			</p>
 		</div>
 	<?php elseif ( '' !== $lad_addr_line ) : ?>
-		<?php $lad_search = 'https://www.openstreetmap.org/search?query=' . rawurlencode( $lad_addr_line ); ?>
+		<?php
+		$lad_search = 'https://www.openstreetmap.org/search?query=' . rawurlencode( $lad_addr_line );
+		$lad_gmap   = 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode( $lad_addr_line );
+		?>
 		<p class="lad-profile__maplink">
 			<a href="<?php echo esc_url( $lad_search ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'View location on a map', 'locate-a-doctor' ); ?></a>
+			&nbsp;&middot;&nbsp;
+			<a href="<?php echo esc_url( $lad_gmap ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Open in Google Maps', 'locate-a-doctor' ); ?></a>
 		</p>
 	<?php endif; ?>
 
