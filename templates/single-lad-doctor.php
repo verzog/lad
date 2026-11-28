@@ -44,16 +44,20 @@ $lad_website = $lad_get( 'website' );
 $lad_lat     = $lad_get( 'latitude' );
 $lad_lng     = $lad_get( 'longitude' );
 
-// Show the single address line when it already looks complete (it contains the
-// postcode, e.g. the iMIS GeocodeAddress); otherwise compose one from the parts.
-$lad_addr_line = $lad_get( 'address' );
-$lad_postcode  = $lad_get( 'postcode' );
-if ( '' === $lad_addr_line || ( '' !== $lad_postcode && false === strpos( $lad_addr_line, $lad_postcode ) ) ) {
+// Show the single address line as-is only when it already looks complete — it
+// contains the postcode, e.g. the iMIS GeocodeAddress. Otherwise compose one
+// from the parts, so a street-only address keeps its suburb/state/postcode
+// (including when the postcode itself is empty).
+$lad_address  = $lad_get( 'address' );
+$lad_postcode = $lad_get( 'postcode' );
+if ( '' !== $lad_address && '' !== $lad_postcode && false !== strpos( $lad_address, $lad_postcode ) ) {
+	$lad_addr_line = $lad_address;
+} else {
 	$lad_addr_line = implode(
 		', ',
 		array_filter(
 			array(
-				$lad_get( 'address' ),
+				$lad_address,
 				$lad_get( 'suburb' ),
 				$lad_get( 'state' ),
 				$lad_postcode,
