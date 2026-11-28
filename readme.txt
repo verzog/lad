@@ -4,7 +4,7 @@ Tags: map, directory, doctors, leaflet, locator
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.7.0
+Stable tag: 1.7.1
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -71,6 +71,11 @@ columns. These headers are recognised automatically:
 Because the export already has Latitude/Longitude, no geocoding is needed.
 
 == Changelog ==
+
+= 1.7.1 =
+* The directory list now follows the map: it shows the doctors currently in
+  view and updates as you zoom or pan, instead of one very long list. Doctors
+  without map coordinates are always listed (they can't be placed on the map).
 
 = 1.7.0 =
 * Redesigned the doctor profile page into a branded card: a photo/clinic/

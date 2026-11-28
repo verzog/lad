@@ -72,6 +72,7 @@ class LAD_Shortcode {
 			'LAD_I18N',
 			array(
 				'noResults'    => __( 'No doctors match your search.', 'locate-a-doctor' ),
+				'noneInView'   => __( 'No doctors in this part of the map — zoom out or move the map.', 'locate-a-doctor' ),
 				'loading'      => __( 'Loading doctors…', 'locate-a-doctor' ),
 				'loadError'    => __( 'Sorry, the doctor list could not be loaded. Please try again later.', 'locate-a-doctor' ),
 				'allAccred'    => __( 'All accreditations', 'locate-a-doctor' ),
