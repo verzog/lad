@@ -807,10 +807,12 @@ class LAD_Importer {
 	 * @return void
 	 */
 	private function unpublish_existing( $row ) {
-		// When we know the iMIS ID, draft every published record for that doctor —
-		// all of their practice locations — so withdrawn consent applies everywhere.
+		$ids = array();
+
+		// When we know the iMIS ID, gather every record for that doctor — all of
+		// their practice locations — so withdrawn consent applies everywhere.
 		if ( '' !== $row['imis_id'] ) {
-			$posts = get_posts(
+			$ids = get_posts(
 				array(
 					'post_type'      => LAD_CPT::POST_TYPE,
 					'post_status'    => 'publish',
@@ -820,7 +822,17 @@ class LAD_Importer {
 					'meta_value'     => $row['imis_id'],
 				)
 			);
-			foreach ( $posts as $pid ) {
+		}
+
+		// Also catch a record matched the weaker way — e.g. one created manually or
+		// imported before an iMIS ID was stored — using the conflict-guarded fallback.
+		$fallback = $this->find_existing( $row );
+		if ( $fallback ) {
+			$ids[] = $fallback;
+		}
+
+		foreach ( array_unique( array_map( 'intval', $ids ) ) as $pid ) {
+			if ( 'publish' === get_post_status( $pid ) ) {
 				wp_update_post(
 					array(
 						'ID'          => $pid,
@@ -828,17 +840,6 @@ class LAD_Importer {
 					)
 				);
 			}
-			return;
-		}
-
-		$existing = $this->find_existing( $row );
-		if ( $existing && 'publish' === get_post_status( $existing ) ) {
-			wp_update_post(
-				array(
-					'ID'          => $existing,
-					'post_status' => 'draft',
-				)
-			);
 		}
 	}
 
