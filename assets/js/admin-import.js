@@ -228,5 +228,25 @@
 				runGeocode( total );
 			} );
 		}
+
+		// "Retry failed addresses": clear the failed markers, then geocode again.
+		var retry = document.getElementById( 'lad-geocode-retry' );
+		if ( retry ) {
+			retry.addEventListener( 'click', function ( e ) {
+				e.preventDefault();
+				retry.disabled = true;
+				post( 'lad_geocode_retry' ).then( function ( res ) {
+					if ( res && res.success && typeof res.data.missing === 'number' ) {
+						updateMissing( res.data.missing );
+						if ( res.data.missing > 0 ) {
+							runGeocode( res.data.missing );
+						}
+					}
+					retry.disabled = false;
+				} ).catch( function () {
+					retry.disabled = false;
+				} );
+			} );
+		}
 	} );
 } )();

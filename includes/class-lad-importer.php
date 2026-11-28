@@ -78,6 +78,7 @@ class LAD_Importer {
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ) );
 		add_action( 'wp_ajax_lad_import_step', array( $this, 'ajax_import_step' ) );
 		add_action( 'wp_ajax_lad_geocode_step', array( $this, 'ajax_geocode_step' ) );
+		add_action( 'wp_ajax_lad_geocode_retry', array( $this, 'ajax_geocode_retry' ) );
 		add_action( 'wp_ajax_lad_reconcile_count', array( $this, 'ajax_reconcile_count' ) );
 		add_action( 'wp_ajax_lad_reconcile_step', array( $this, 'ajax_reconcile_step' ) );
 	}
@@ -464,10 +465,13 @@ class LAD_Importer {
 		foreach ( $ids as $id ) {
 			if ( LAD_Geocode::geocode_post( $id ) ) {
 				++$ok;
+				delete_post_meta( $id, LAD_Meta::PREFIX . 'geocode_error' );
 			} else {
 				++$fail;
-				// Mark as attempted so we don't loop on it forever.
+				// Mark as attempted so we don't loop on it forever, and record why
+				// it failed so the admin can see the reason (billing vs bad address).
 				update_post_meta( $id, LAD_Meta::PREFIX . 'geocode_failed', '1' );
+				update_post_meta( $id, LAD_Meta::PREFIX . 'geocode_error', LAD_Geocode::last_error() );
 			}
 			// Be polite to the free geocoding service: pause ~1 second.
 			if ( ! $has_google ) {
@@ -484,6 +488,37 @@ class LAD_Importer {
 				'done'      => ( 0 === $remaining ),
 			)
 		);
+	}
+
+	/**
+	 * AJAX: clear the "failed" markers so the failed addresses can be tried again
+	 * (e.g. after enabling Google billing or correcting addresses), without having
+	 * to re-import the whole file. Returns the new "needs coordinates" count.
+	 *
+	 * @return void
+	 */
+	public function ajax_geocode_retry() {
+		check_ajax_referer( 'lad_ajax', 'nonce' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'Permission denied.', 'locate-a-doctor' ) ) );
+		}
+
+		$ids = get_posts(
+			array(
+				'post_type'      => LAD_CPT::POST_TYPE,
+				'post_status'    => 'publish',
+				'posts_per_page' => -1,
+				'fields'         => 'ids',
+				'meta_key'       => LAD_Meta::PREFIX . 'geocode_failed', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+				'meta_value'     => '1', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+			)
+		);
+		foreach ( $ids as $id ) {
+			delete_post_meta( (int) $id, LAD_Meta::PREFIX . 'geocode_failed' );
+			delete_post_meta( (int) $id, LAD_Meta::PREFIX . 'geocode_error' );
+		}
+
+		wp_send_json_success( array( 'missing' => $this->count_missing_coords() ) );
 	}
 
 	/**
@@ -799,6 +834,7 @@ class LAD_Importer {
 		// Clear any previous geocode-failure marker: the address may have been
 		// corrected in this import, so it should be eligible for geocoding again.
 		delete_post_meta( $post_id, $p . 'geocode_failed' );
+		delete_post_meta( $post_id, $p . 'geocode_error' );
 
 		return $result;
 	}
@@ -1215,6 +1251,83 @@ class LAD_Importer {
 	}
 
 	/**
+	 * Published doctors whose last geocode attempt failed, with the reason.
+	 *
+	 * @param int $limit How many to return.
+	 * @return array<int, array<string, string>> Each: id, name, address, error.
+	 */
+	private function failed_doctors( $limit ) {
+		$p   = LAD_Meta::PREFIX;
+		$ids = get_posts(
+			array(
+				'post_type'      => LAD_CPT::POST_TYPE,
+				'post_status'    => 'publish',
+				'posts_per_page' => $limit,
+				'fields'         => 'ids',
+				'meta_key'       => $p . 'geocode_failed', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+				'meta_value'     => '1', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+			)
+		);
+
+		$out = array();
+		foreach ( $ids as $id ) {
+			$id    = (int) $id;
+			$out[] = array(
+				'id'      => $id,
+				'name'    => get_the_title( $id ),
+				'address' => LAD_Geocode::build_address( $id ),
+				'error'   => (string) get_post_meta( $id, $p . 'geocode_error', true ),
+			);
+		}
+		return $out;
+	}
+
+	/**
+	 * Count published doctors flagged as geocode-failed.
+	 *
+	 * @return int
+	 */
+	private function count_failed() {
+		$query = new WP_Query(
+			array(
+				'post_type'      => LAD_CPT::POST_TYPE,
+				'post_status'    => 'publish',
+				'posts_per_page' => 1,
+				'fields'         => 'ids',
+				'no_found_rows'  => false,
+				'meta_key'       => LAD_Meta::PREFIX . 'geocode_failed', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+				'meta_value'     => '1', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+			)
+		);
+		return (int) $query->found_posts;
+	}
+
+	/**
+	 * A plain-language explanation of a geocode failure reason code.
+	 *
+	 * @param string $code The stored reason code.
+	 * @return string
+	 */
+	private function geocode_reason_label( $code ) {
+		if ( 'google:REQUEST_DENIED' === $code ) {
+			return __( 'Google refused the request — enable the Geocoding API and billing for the key (or remove the key to use OpenStreetMap).', 'locate-a-doctor' );
+		}
+		if ( 'google:OVER_QUERY_LIMIT' === $code ) {
+			return __( 'Google quota or billing limit reached for the key.', 'locate-a-doctor' );
+		}
+		if ( 'google:ZERO_RESULTS' === $code || 'osm:no_match' === $code ) {
+			return __( 'The address could not be matched to a location — check it is a real street address (not a PO box).', 'locate-a-doctor' );
+		}
+		if ( 'http_error' === $code ) {
+			return __( 'The geocoding service could not be reached (a network or firewall problem).', 'locate-a-doctor' );
+		}
+		if ( 'empty_address' === $code ) {
+			return __( 'This doctor has no address to look up.', 'locate-a-doctor' );
+		}
+		return __( 'Unknown reason.', 'locate-a-doctor' );
+	}
+
+	/**
 	 * Draw the import + geocode admin page.
 	 *
 	 * @return void
@@ -1306,6 +1419,49 @@ class LAD_Importer {
 				<p class="lad-progress-label"></p>
 				<div class="lad-bar"><div class="lad-bar-fill"></div></div>
 			</div>
+
+			<?php
+			$lad_failed = $this->failed_doctors( 300 );
+			if ( ! empty( $lad_failed ) ) :
+				$lad_reasons = array();
+				foreach ( $lad_failed as $lad_f ) {
+					$lad_code                 = ( '' !== $lad_f['error'] ) ? $lad_f['error'] : 'unknown';
+					$lad_reasons[ $lad_code ] = isset( $lad_reasons[ $lad_code ] ) ? $lad_reasons[ $lad_code ] + 1 : 1;
+				}
+				arsort( $lad_reasons );
+				?>
+				<hr />
+				<h2><?php esc_html_e( 'Addresses that could not be matched', 'locate-a-doctor' ); ?></h2>
+				<p>
+					<button type="button" id="lad-geocode-retry" class="button"><?php esc_html_e( 'Retry failed addresses', 'locate-a-doctor' ); ?></button>
+					<span class="description" style="margin-left:8px">
+						<?php esc_html_e( 'After enabling Google billing or correcting an address, retry these without re-importing the whole file.', 'locate-a-doctor' ); ?>
+					</span>
+				</p>
+				<ul style="list-style:disc;margin-left:2em">
+					<?php foreach ( $lad_reasons as $lad_code => $lad_n ) : ?>
+						<li><strong><?php echo esc_html( $lad_n ); ?>&times;</strong> <?php echo esc_html( $this->geocode_reason_label( $lad_code ) ); ?></li>
+					<?php endforeach; ?>
+				</ul>
+				<table class="widefat striped" style="max-width:900px;margin-top:10px">
+					<thead>
+						<tr>
+							<th><?php esc_html_e( 'Doctor', 'locate-a-doctor' ); ?></th>
+							<th><?php esc_html_e( 'Address used', 'locate-a-doctor' ); ?></th>
+							<th><?php esc_html_e( 'Reason', 'locate-a-doctor' ); ?></th>
+						</tr>
+					</thead>
+					<tbody>
+						<?php foreach ( $lad_failed as $lad_f ) : ?>
+							<tr>
+								<td><a href="<?php echo esc_url( (string) get_edit_post_link( $lad_f['id'] ) ); ?>"><?php echo esc_html( $lad_f['name'] ); ?></a></td>
+								<td><?php echo esc_html( $lad_f['address'] ); ?></td>
+								<td><code><?php echo esc_html( '' !== $lad_f['error'] ? $lad_f['error'] : '—' ); ?></code></td>
+							</tr>
+						<?php endforeach; ?>
+					</tbody>
+				</table>
+			<?php endif; ?>
 
 			<style>
 				.lad-progress { max-width: 520px; margin: 12px 0; }

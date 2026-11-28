@@ -36,6 +36,24 @@ if ( ! defined( 'ABSPATH' ) ) {
 class LAD_Geocode {
 
 	/**
+	 * A short code describing why the most recent geocode attempt failed, so the
+	 * admin can be told the reason (e.g. a billing problem vs an unmatched address).
+	 *
+	 * @var string
+	 */
+	private static $last_error = '';
+
+	/**
+	 * The reason the most recent geocode attempt failed (a short code such as
+	 * "google:REQUEST_DENIED", "osm:no_match" or "http_error"), or '' if none.
+	 *
+	 * @return string
+	 */
+	public static function last_error() {
+		return self::$last_error;
+	}
+
+	/**
 	 * Build a single address string from a doctor's saved fields.
 	 *
 	 * @param int $post_id The doctor post ID.
@@ -117,6 +135,8 @@ class LAD_Geocode {
 	public static function geocode_post( $post_id ) {
 		$p = LAD_Meta::PREFIX;
 
+		self::$last_error = '';
+
 		// Try the full street address first.
 		$queries = array();
 		$full    = self::build_address( $post_id );
@@ -155,6 +175,10 @@ class LAD_Geocode {
 				update_post_meta( $post_id, $p . 'longitude', (string) $coords['lng'] );
 				return true;
 			}
+		}
+
+		if ( empty( $queries ) ) {
+			self::$last_error = 'empty_address';
 		}
 
 		return false;
@@ -205,11 +229,13 @@ class LAD_Geocode {
 		);
 
 		if ( is_wp_error( $response ) ) {
+			self::$last_error = 'http_error';
 			return false;
 		}
 
 		$body = json_decode( wp_remote_retrieve_body( $response ), true );
 		if ( empty( $body ) || ! isset( $body[0]['lat'], $body[0]['lon'] ) ) {
+			self::$last_error = 'osm:no_match';
 			return false;
 		}
 
@@ -237,11 +263,16 @@ class LAD_Geocode {
 
 		$response = wp_remote_get( $url, array( 'timeout' => 15 ) );
 		if ( is_wp_error( $response ) ) {
+			self::$last_error = 'http_error';
 			return false;
 		}
 
 		$body = json_decode( wp_remote_retrieve_body( $response ), true );
 		if ( empty( $body['results'][0]['geometry']['location'] ) ) {
+			// Record Google's own status (e.g. REQUEST_DENIED when billing isn't
+			// enabled, OVER_QUERY_LIMIT, ZERO_RESULTS) so the admin sees the reason.
+			$status           = isset( $body['status'] ) ? (string) $body['status'] : 'no_result';
+			self::$last_error = 'google:' . $status;
 			return false;
 		}
 
