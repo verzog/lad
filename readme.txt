@@ -79,6 +79,15 @@ Because the export already has Latitude/Longitude, no geocoding is needed.
   row, and the map. "Send enquiry" opens an email to the clinic; "Share
   profile" uses the device share sheet or copies the link.
 
+= 1.6.2 =
+* Geocoding is much more reliable: the address sent to the geocoder no longer
+  repeats the suburb/state/postcode that a full address line (e.g. the iMIS
+  GeocodeAddress) already contains — that duplication was causing many lookups
+  to fail. If the full street address still can't be matched, the geocoder now
+  falls back to a suburb-level lookup so the pin lands in the right town.
+* Fixed the geocoding progress messages showing a literal "%s" instead of the
+  number of doctors remaining / not matched.
+
 = 1.6.1 =
 * The doctor profile page now renders inside the active theme, so it keeps the
   site's header, footer and branding instead of falling back to a bare,

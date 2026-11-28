@@ -44,25 +44,68 @@ class LAD_Geocode {
 	public static function build_address( $post_id ) {
 		$p = LAD_Meta::PREFIX;
 
-		$region  = get_post_meta( $post_id, $p . 'region', true );
-		$country = '';
-		if ( '' !== $region ) {
-			$upper   = strtoupper( $region );
-			$country = ( 'NZ' === $upper ) ? 'New Zealand' : ( ( 'AU' === $upper ) ? 'Australia' : $region );
+		$address  = trim( (string) get_post_meta( $post_id, $p . 'address', true ) );
+		$suburb   = trim( (string) get_post_meta( $post_id, $p . 'suburb', true ) );
+		$state    = trim( (string) get_post_meta( $post_id, $p . 'state', true ) );
+		$postcode = trim( (string) get_post_meta( $post_id, $p . 'postcode', true ) );
+		$country  = self::country_name( get_post_meta( $post_id, $p . 'region', true ) );
+
+		// When the address line already contains the postcode, treat it as a
+		// complete formatted address (e.g. the iMIS GeocodeAddress) and use it
+		// as-is, adding only the country if it isn't already there — appending the
+		// suburb/state/postcode again would duplicate them and make the lookup
+		// fail. The postcode (a distinctive token) is the signal, rather than a
+		// substring test on the suburb or state, which could wrongly match a street
+		// name (e.g. suburb "Newtown" inside "1 Newtown Road"). Otherwise the
+		// address is a bare street, so build the full address from the parts.
+		if ( '' !== $address && '' !== $postcode && false !== strpos( $address, $postcode ) ) {
+			$parts = array( $address );
+			if ( '' !== $country && false === stripos( $address, $country ) ) {
+				$parts[] = $country;
+			}
+			return implode( ', ', $parts );
 		}
 
-		$parts = array(
-			get_post_meta( $post_id, $p . 'address', true ),
-			get_post_meta( $post_id, $p . 'suburb', true ),
-			get_post_meta( $post_id, $p . 'state', true ),
-			get_post_meta( $post_id, $p . 'postcode', true ),
-			$country,
+		return implode( ', ', array_filter( array( $address, $suburb, $state, $postcode, $country ) ) );
+	}
+
+	/**
+	 * A coarser, suburb-level address (no street line) used as a fallback when the
+	 * full street address can't be matched — so a messy street still drops a pin in
+	 * the right town rather than failing outright.
+	 *
+	 * @param int $post_id The doctor post ID.
+	 * @return string
+	 */
+	public static function build_locality( $post_id ) {
+		$p = LAD_Meta::PREFIX;
+
+		return implode(
+			', ',
+			array_filter(
+				array(
+					trim( (string) get_post_meta( $post_id, $p . 'suburb', true ) ),
+					trim( (string) get_post_meta( $post_id, $p . 'state', true ) ),
+					trim( (string) get_post_meta( $post_id, $p . 'postcode', true ) ),
+					self::country_name( get_post_meta( $post_id, $p . 'region', true ) ),
+				)
+			)
 		);
+	}
 
-		// Drop empty parts and join with commas.
-		$parts = array_filter( array_map( 'trim', $parts ) );
-
-		return implode( ', ', $parts );
+	/**
+	 * Turn a region (AU/NZ/…) into a country name for the geocoder.
+	 *
+	 * @param string $region The stored region value.
+	 * @return string
+	 */
+	private static function country_name( $region ) {
+		$region = trim( (string) $region );
+		if ( '' === $region ) {
+			return '';
+		}
+		$upper = strtoupper( $region );
+		return ( 'NZ' === $upper ) ? 'New Zealand' : ( ( 'AU' === $upper ) ? 'Australia' : $region );
 	}
 
 	/**
@@ -72,20 +115,49 @@ class LAD_Geocode {
 	 * @return bool True if coordinates were found and saved.
 	 */
 	public static function geocode_post( $post_id ) {
-		$address = self::build_address( $post_id );
-		if ( '' === $address ) {
-			return false;
+		$p = LAD_Meta::PREFIX;
+
+		// Try the full street address first.
+		$queries = array();
+		$full    = self::build_address( $post_id );
+		if ( '' !== $full ) {
+			$queries[] = $full;
 		}
 
-		$coords = self::geocode_address( $address );
-		if ( ! $coords ) {
-			return false;
+		// Fall back to a suburb-level lookup only when there is something more
+		// specific than a state/country to anchor it — a suburb or a postcode.
+		// Without one, build_locality() would be just "Australia"/"New Zealand",
+		// and saving a whole country's centre as the doctor's location (and marking
+		// it matched, so it is never retried) is worse than leaving it unmatched.
+		$suburb   = trim( (string) get_post_meta( $post_id, $p . 'suburb', true ) );
+		$postcode = trim( (string) get_post_meta( $post_id, $p . 'postcode', true ) );
+		if ( '' !== $suburb || '' !== $postcode ) {
+			$locality = self::build_locality( $post_id );
+			if ( '' !== $locality && ! in_array( $locality, $queries, true ) ) {
+				$queries[] = $locality;
+			}
 		}
 
-		update_post_meta( $post_id, LAD_Meta::PREFIX . 'latitude', (string) $coords['lat'] );
-		update_post_meta( $post_id, LAD_Meta::PREFIX . 'longitude', (string) $coords['lng'] );
+		$has_google = ( '' !== trim( (string) get_option( 'lad_google_api_key', '' ) ) );
+		$first      = true;
+		foreach ( $queries as $query ) {
+			// Keep at least a second between Nominatim requests — including our own
+			// full-then-fallback pair — to honour its 1-request-per-second policy.
+			// Google has no such limit, so don't slow it down.
+			if ( ! $first && ! $has_google ) {
+				sleep( 1 );
+			}
+			$first = false;
 
-		return true;
+			$coords = self::geocode_address( $query );
+			if ( $coords ) {
+				update_post_meta( $post_id, $p . 'latitude', (string) $coords['lat'] );
+				update_post_meta( $post_id, $p . 'longitude', (string) $coords['lng'] );
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
