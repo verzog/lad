@@ -102,6 +102,12 @@ class LAD_Importer {
             $this->notice( __( 'The file appears to be empty.', 'locate-a-doctor' ), 'error' );
             return;
         }
+        // Strip a UTF-8 byte-order mark from the first header, which some
+        // spreadsheets (e.g. Excel) prepend. Left in, it would stop the first
+        // column (often "name") from being recognised.
+        if ( isset( $header[0] ) ) {
+            $header[0] = preg_replace( '/^\xEF\xBB\xBF/', '', (string) $header[0] );
+        }
         $header = array_map(
             static function ( $h ) {
                 return strtolower( trim( (string) $h ) );
@@ -203,14 +209,18 @@ class LAD_Importer {
             return 'skipped'; // A doctor must at least have a name.
         }
 
-        // Consent: never publish a doctor who has opted out of the map.
+        // Consent: never publish a doctor who has opted out of the map. If they
+        // were published by an earlier import, pull them from public view now.
         if ( $this->is_truthy( $row['optout'] ) ) {
+            $this->unpublish_existing( $row );
             return 'skipped_optout';
         }
 
-        // Privacy safeguard: if the export tells us which address this is,
-        // only publish practice/work addresses — never a personal/home one.
+        // Privacy safeguard: if the export tells us which address this is, only
+        // publish practice/work addresses — never a personal/home one. Again,
+        // unpublish any existing record whose address is no longer acceptable.
         if ( '' !== $row['address_type'] && ! $this->is_public_address_type( $row['address_type'] ) ) {
+            $this->unpublish_existing( $row );
             return 'skipped_private';
         }
 
@@ -261,9 +271,14 @@ class LAD_Importer {
             update_post_meta( $post_id, $p . 'imis_id', sanitize_text_field( $row['imis_id'] ) );
         }
 
-        // Accreditation -> taxonomy term(s). Separate multiple with "|".
-        if ( '' !== $row['accreditation'] ) {
-            $terms = array_filter( array_map( 'trim', explode( '|', $row['accreditation'] ) ) );
+        // Accreditation -> taxonomy term(s), separated by "|". Only touch the
+        // terms when the CSV actually has an accreditation column: a blank value
+        // in that column clears the terms (so removed qualifications disappear),
+        // but a CSV without the column leaves any existing terms untouched.
+        if ( array_key_exists( 'accreditation', $raw ) ) {
+            $terms = ( '' !== $row['accreditation'] )
+                ? array_filter( array_map( 'trim', explode( '|', $row['accreditation'] ) ) )
+                : array();
             wp_set_object_terms( $post_id, $terms, LAD_CPT::TAXONOMY, false );
         }
 
@@ -271,6 +286,10 @@ class LAD_Importer {
         if ( '' !== $row['photo_url'] && ! has_post_thumbnail( $post_id ) ) {
             $this->sideload_photo( $post_id, esc_url_raw( $row['photo_url'] ) );
         }
+
+        // Clear any previous geocode-failure marker: the address may have been
+        // corrected in this import, so it should be eligible for geocoding again.
+        delete_post_meta( $post_id, $p . 'geocode_failed' );
 
         return $result;
     }
@@ -404,8 +423,27 @@ class LAD_Importer {
     private function find_existing( $row ) {
         $p = LAD_Meta::PREFIX;
 
-        // Prefer the stable iMIS ID, then the website URL, then the email.
-        foreach ( array( 'imis_id', 'website', 'email' ) as $field ) {
+        // 1. The stable iMIS ID is authoritative — an exact match is the doctor.
+        if ( ! empty( $row['imis_id'] ) ) {
+            $found = get_posts(
+                array(
+                    'post_type'      => LAD_CPT::POST_TYPE,
+                    'post_status'    => 'any',
+                    'posts_per_page' => 1,
+                    'fields'         => 'ids',
+                    'meta_key'       => $p . 'imis_id',
+                    'meta_value'     => $row['imis_id'],
+                )
+            );
+            if ( ! empty( $found ) ) {
+                return (int) $found[0];
+            }
+        }
+
+        // 2/3. Website, then email. These are weaker signals — two doctors can
+        // share a clinic website or email — so never use one to update a post
+        // that already belongs to a *different* iMIS ID.
+        foreach ( array( 'website', 'email' ) as $field ) {
             if ( ! empty( $row[ $field ] ) ) {
                 $found = get_posts(
                     array(
@@ -417,13 +455,13 @@ class LAD_Importer {
                         'meta_value'     => $row[ $field ],
                     )
                 );
-                if ( ! empty( $found ) ) {
+                if ( ! empty( $found ) && ! $this->imis_id_conflicts( (int) $found[0], $row['imis_id'] ) ) {
                     return (int) $found[0];
                 }
             }
         }
 
-        // Fall back to an exact title (name) match.
+        // 4. Fall back to an exact title (name) match, with the same guard.
         $by_title = get_posts(
             array(
                 'post_type'      => LAD_CPT::POST_TYPE,
@@ -433,11 +471,49 @@ class LAD_Importer {
                 'title'          => sanitize_text_field( $row['name'] ),
             )
         );
-        if ( ! empty( $by_title ) ) {
+        if ( ! empty( $by_title ) && ! $this->imis_id_conflicts( (int) $by_title[0], $row['imis_id'] ) ) {
             return (int) $by_title[0];
         }
 
         return null;
+    }
+
+    /**
+     * Whether an existing post already belongs to a different iMIS contact than
+     * the row being imported. Used to stop a shared clinic website/email/name
+     * from merging two distinct doctors into one record.
+     *
+     * @param int    $post_id     The candidate post.
+     * @param string $row_imis_id The iMIS ID of the row being imported.
+     * @return bool True if they conflict (so the candidate must not be used).
+     */
+    private function imis_id_conflicts( $post_id, $row_imis_id ) {
+        $row_imis_id = (string) $row_imis_id;
+        if ( '' === $row_imis_id ) {
+            return false; // The row has no ID, so it can't conflict with one.
+        }
+        $existing = (string) get_post_meta( $post_id, LAD_Meta::PREFIX . 'imis_id', true );
+        return ( '' !== $existing && $existing !== $row_imis_id );
+    }
+
+    /**
+     * Remove an existing doctor from public view (set to draft) when a re-import
+     * says they have opted out or no longer have a publishable address. Drafting
+     * rather than deleting keeps the record so they can be restored later.
+     *
+     * @param array<string, string> $row The normalised row.
+     * @return void
+     */
+    private function unpublish_existing( $row ) {
+        $existing = $this->find_existing( $row );
+        if ( $existing && 'publish' === get_post_status( $existing ) ) {
+            wp_update_post(
+                array(
+                    'ID'          => $existing,
+                    'post_status' => 'draft',
+                )
+            );
+        }
     }
 
     /**

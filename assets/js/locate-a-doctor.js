@@ -402,6 +402,12 @@
 		}
 		card.addEventListener( 'click', focusMarker );
 		card.addEventListener( 'keydown', function ( e ) {
+			// Only handle Enter/Space on the card itself — not when the key was
+			// pressed on a nested phone/email/profile link, which must stay
+			// keyboard-activatable.
+			if ( e.target !== card ) {
+				return;
+			}
 			if ( e.key === 'Enter' || e.key === ' ' ) {
 				e.preventDefault();
 				focusMarker();

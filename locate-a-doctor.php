@@ -3,7 +3,7 @@
  * Plugin Name:       Locate a Doctor
  * Plugin URI:        https://www.skincancercollege.org/
  * Description:       A searchable map directory of doctors (map pins, clustering, filtering, grid/list view, and "find doctors near me"). Doctors are stored as a custom post type and can be seeded from a CSV export. Uses Leaflet + OpenStreetMap, so no API key or billing is required.
- * Version:           1.3.1
+ * Version:           1.4.0
  * Requires at least: 6.4
  * Requires PHP:      8.1
  * Author:            Skin Cancer College Australasia
@@ -28,7 +28,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * LAD_DIR      - the plugin folder path (with trailing slash).
  * LAD_URL      - the plugin folder URL (with trailing slash).
  */
-define( 'LAD_VERSION', '1.3.1' );
+define( 'LAD_VERSION', '1.4.0' );
 define( 'LAD_FILE', __FILE__ );
 define( 'LAD_DIR', plugin_dir_path( __FILE__ ) );
 define( 'LAD_URL', plugin_dir_url( __FILE__ ) );

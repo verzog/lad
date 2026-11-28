@@ -72,6 +72,21 @@ Because the export already has Latitude/Longitude, no geocoding is needed.
 
 == Changelog ==
 
+= 1.4.0 =
+* Opt-out / non-practice rows now unpublish an already-published doctor on
+  re-import, so withdrawn consent is enforced (was: skipped but left visible).
+* Re-import no longer merges two different doctors who share a clinic website
+  or email: a website/email/name match is rejected if the existing post has a
+  different iMIS ID.
+* An empty accreditation value in the CSV now clears the doctor's terms
+  (instead of keeping stale badges); a CSV without the column leaves them alone.
+* The geocode-failure marker is cleared on import, so a corrected address is
+  retried on the next geocode run.
+* Importer strips a UTF-8 BOM from the first header, fixing silent "imported
+  nothing" on BOM-prefixed spreadsheet exports.
+* Result cards: Enter/Space on a nested phone/email/profile link now activates
+  the link instead of being hijacked by the card's map-focus shortcut.
+
 = 1.3.1 =
 * Geocoding batch size raised to 50 per click, with the request time limit
   lifted so large batches don't time out.
