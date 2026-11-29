@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  WordPress import file for the two "Scan Your Skin" doctor finders.
+  These are the consumer-facing finders embedded in the Scan Your Skin microsite
+  (the old RiSE paths scan-locate-a-doctor-au / scan-locate-a-doctor-nz). They reuse
+  the SAME Locate a Doctor directory and feed as the main AU/NZ pages — no new data —
+  just region="AU"/"NZ" plus the public "Accredited Doctor Service" framing.
+
+  Import via: Tools -> Import -> WordPress (install the importer if prompted) -> Upload this file.
+  It creates two published Pages with the intro content + the map shortcode already placed.
+  Slugs match the old RiSE URLs so a cutover redirect is a straight 1:1 map.
+  You can change the page slugs/titles after import under Pages.
+-->
+<rss version="2.0"
+  xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/"
+  xmlns:content="http://purl.org/rss/1.0/modules/content/"
+  xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+  xmlns:dc="http://purl.org/dc/elements/1.1/"
+  xmlns:wp="http://wordpress.org/export/1.2/">
+<channel>
+  <title>Scan Your Skin — doctor finders</title>
+  <link>https://www.skincancercollege.org</link>
+  <description>Scan Your Skin — AU and NZ doctor finders (lad)</description>
+  <pubDate>Sat, 29 Nov 2026 12:00:00 +1100</pubDate>
+  <language>en-AU</language>
+  <wp:wxr_version>1.2</wp:wxr_version>
+  <wp:base_site_url>https://www.skincancercollege.org</wp:base_site_url>
+  <wp:base_blog_url>https://www.skincancercollege.org</wp:base_blog_url>
+
+  <wp:author>
+    <wp:author_id>1</wp:author_id>
+    <wp:author_login><![CDATA[admin]]></wp:author_login>
+    <wp:author_display_name><![CDATA[admin]]></wp:author_display_name>
+  </wp:author>
+
+  <item>
+    <title>Find a Doctor (Australia)</title>
+    <link>https://www.skincancercollege.org/scan-locate-a-doctor-au</link>
+    <pubDate>Sat, 29 Nov 2026 12:00:00 +1100</pubDate>
+    <dc:creator><![CDATA[admin]]></dc:creator>
+    <content:encoded><![CDATA[<!-- wp:html -->
+<div style="margin: 0 0 24px 0;">
+  <p style="margin: 0 0 20px 0; font-size: 16px; color: #444; line-height: 1.6;">Looking for a Doctor in New Zealand? <a href="/scan-locate-a-doctor-nz" style="display:inline-block; margin-left: 8px; padding: 8px 16px; background:#482b86; color:#fff; border-radius:6px; text-decoration:none; font-weight:600;">Click here</a></p>
+  <div style="display:flex; align-items:flex-start; gap:24px; width:100%; padding:18px 24px; margin-bottom:22px; background:#f8f7fb; border-radius:6px; box-sizing:border-box; flex-wrap:wrap;">
+    <img src="https://www.skincancercollege.org/images/_ScanYourSkin/RGB_SCCA_Accredited_Doctor_Logo-800px.webp" alt="SCCA Accredited Skin Cancer Doctor logo" width="130" style="display:block; width:130px; max-width:130px; height:auto; object-fit:contain; flex-shrink:0;">
+    <div style="flex:1; min-width:220px;">
+      <h2 style="margin:0 0 8px 0; font-size:17px; font-weight:600; color:#482b86;">Skin Cancer College Australasia Accredited Doctor Service</h2>
+      <p style="margin:0 0 12px 0; font-size:15px; color:#555; line-height:1.6;">A comprehensive skin check is vital for early detection of skin cancer. Doctors displaying this symbol have undertaken high-level training and testing with the Skin Cancer College Australasia. This easy-to-recognise symbol allows you to quickly identify doctors who have proven skills in the diagnosis, treatment and management of skin cancer.</p>
+      <p style="margin:0; font-size:15px; color:#555; line-height:1.6;">An Accredited Skin Cancer Doctor is an experienced GP who has completed significant additional training and assessment in the diagnosis and treatment of skin cancer. An Accredited Skin Cancer Doctor may work within a general practice, or they may work in a skin cancer clinic. You don't need a referral to see an Accredited Skin Cancer Doctor.</p>
+    </div>
+  </div>
+  <p style="margin:0 0 20px 0; font-size:16px; color:#555; line-height:1.6;">Use the zoom feature to view more targeted search results based on your area.</p>
+</div>
+<!-- /wp:html -->
+
+<!-- wp:shortcode -->
+[locate_a_doctor region="AU"]
+<!-- /wp:shortcode -->]]></content:encoded>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <wp:post_id>9103</wp:post_id>
+    <wp:post_date><![CDATA[2026-11-29 12:00:00]]></wp:post_date>
+    <wp:post_date_gmt><![CDATA[2026-11-29 01:00:00]]></wp:post_date_gmt>
+    <wp:comment_status><![CDATA[closed]]></wp:comment_status>
+    <wp:ping_status><![CDATA[closed]]></wp:ping_status>
+    <wp:post_name><![CDATA[scan-locate-a-doctor-au]]></wp:post_name>
+    <wp:status><![CDATA[publish]]></wp:status>
+    <wp:post_parent>0</wp:post_parent>
+    <wp:menu_order>0</wp:menu_order>
+    <wp:post_type><![CDATA[page]]></wp:post_type>
+    <wp:post_password><![CDATA[]]></wp:post_password>
+    <wp:is_sticky>0</wp:is_sticky>
+  </item>
+
+  <item>
+    <title>Find a Doctor (New Zealand)</title>
+    <link>https://www.skincancercollege.org/scan-locate-a-doctor-nz</link>
+    <pubDate>Sat, 29 Nov 2026 12:00:00 +1100</pubDate>
+    <dc:creator><![CDATA[admin]]></dc:creator>
+    <content:encoded><![CDATA[<!-- wp:html -->
+<div style="margin: 0 0 24px 0;">
+  <p style="margin: 0 0 20px 0; font-size: 16px; color: #444; line-height: 1.6;">Looking for a Doctor in Australia? <a href="/scan-locate-a-doctor-au" style="display:inline-block; margin-left: 8px; padding: 8px 16px; background:#482b86; color:#fff; border-radius:6px; text-decoration:none; font-weight:600;">Click here</a></p>
+  <div style="display:flex; align-items:flex-start; gap:24px; width:100%; padding:18px 24px; margin-bottom:22px; background:#f8f7fb; border-radius:6px; box-sizing:border-box; flex-wrap:wrap;">
+    <img src="https://www.skincancercollege.org/images/_ScanYourSkin/RGB_SCCA_Accredited_Doctor_Logo-800px.webp" alt="SCCA Accredited Skin Cancer Doctor logo" width="130" style="display:block; width:130px; max-width:130px; height:auto; object-fit:contain; flex-shrink:0;">
+    <div style="flex:1; min-width:220px;">
+      <h2 style="margin:0 0 8px 0; font-size:17px; font-weight:600; color:#482b86;">Skin Cancer College Australasia Accredited Doctor Service</h2>
+      <p style="margin:0 0 12px 0; font-size:15px; color:#555; line-height:1.6;">A comprehensive skin check is vital for early detection of skin cancer. Doctors displaying this symbol have undertaken high-level training and testing with the Skin Cancer College Australasia. This easy-to-recognise symbol allows you to quickly identify doctors who have proven skills in the diagnosis, treatment and management of skin cancer.</p>
+      <p style="margin:0; font-size:15px; color:#555; line-height:1.6;">An Accredited Skin Cancer Doctor is an experienced GP who has completed significant additional training and assessment in the diagnosis and treatment of skin cancer. An Accredited Skin Cancer Doctor may work within a general practice, or they may work in a skin cancer clinic. You don't need a referral to see an Accredited Skin Cancer Doctor.</p>
+    </div>
+  </div>
+  <p style="margin:0 0 20px 0; font-size:16px; color:#555; line-height:1.6;">Use the zoom feature to view more targeted search results based on your area.</p>
+</div>
+<!-- /wp:html -->
+
+<!-- wp:shortcode -->
+[locate_a_doctor region="NZ"]
+<!-- /wp:shortcode -->]]></content:encoded>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <wp:post_id>9104</wp:post_id>
+    <wp:post_date><![CDATA[2026-11-29 12:00:00]]></wp:post_date>
+    <wp:post_date_gmt><![CDATA[2026-11-29 01:00:00]]></wp:post_date_gmt>
+    <wp:comment_status><![CDATA[closed]]></wp:comment_status>
+    <wp:ping_status><![CDATA[closed]]></wp:ping_status>
+    <wp:post_name><![CDATA[scan-locate-a-doctor-nz]]></wp:post_name>
+    <wp:status><![CDATA[publish]]></wp:status>
+    <wp:post_parent>0</wp:post_parent>
+    <wp:menu_order>0</wp:menu_order>
+    <wp:post_type><![CDATA[page]]></wp:post_type>
+    <wp:post_password><![CDATA[]]></wp:post_password>
+    <wp:is_sticky>0</wp:is_sticky>
+  </item>
+
+</channel>
+</rss>

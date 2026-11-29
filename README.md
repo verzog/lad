@@ -56,6 +56,13 @@ plugin enforces them as a safety net.
   AU and NZ pages (intro content + map) in one step.
 - `examples/intro-block-au.html` / `intro-block-nz.html` — the intro content to
   paste into a Custom HTML block above the map.
+- `examples/scan-your-skin-finder-pages.xml` — WordPress import file that creates
+  the two consumer "Scan Your Skin" finders (`scan-locate-a-doctor-au` /
+  `scan-locate-a-doctor-nz`). They reuse the same directory and feed — just
+  `region="AU"`/`"NZ"` with the public "Accredited Doctor Service" framing — so no
+  new data or feed is involved.
+- `examples/scan-intro-block-au.html` / `scan-intro-block-nz.html` — the Scan Your
+  Skin intro content for those finders.
 
 ## Requirements
 
