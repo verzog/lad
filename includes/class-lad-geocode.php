@@ -137,9 +137,10 @@ class LAD_Geocode {
 	 * so an address written "161 Given Tce" no longer drops its pin on the wrong
 	 * street.
 	 *
-	 * Only unambiguous suffixes are expanded. "St" is deliberately left alone
-	 * because it is also "Saint" (as in the suburb "St Lucia"), where expanding it
-	 * would do more harm than good.
+	 * Only unambiguous suffixes are expanded. "St" and "Dr" are deliberately left
+	 * alone: "St" is also "Saint" (as in the suburb "St Lucia"), and "Dr" is also
+	 * the title and appears in street names honouring doctors (such as "Dr Mary
+	 * Glowrey Drive"), so expanding either would do more harm than good.
 	 *
 	 * @param string $address An address line.
 	 * @return string The address with its street types spelled out.
@@ -152,7 +153,6 @@ class LAD_Geocode {
 			'Cl'   => 'Close',
 			'Cres' => 'Crescent',
 			'Ct'   => 'Court',
-			'Dr'   => 'Drive',
 			'Esp'  => 'Esplanade',
 			'Hwy'  => 'Highway',
 			'Ln'   => 'Lane',
@@ -274,12 +274,15 @@ class LAD_Geocode {
 			'limit'  => 1,
 		);
 
-		// Constrain the search to the country named at the end of the address, so a
-		// street that also exists overseas can't pull the pin to the wrong country.
-		$lower = strtolower( $address );
-		if ( false !== strpos( $lower, 'new zealand' ) ) {
+		// Constrain the search to the country named at the end of the address — the
+		// trailing component build_address()/build_locality() append — so a street or
+		// building name that happens to contain a country name can't pull the pin
+		// across the world.
+		$parts = array_map( 'trim', explode( ',', $address ) );
+		$tail  = strtolower( (string) end( $parts ) );
+		if ( 'new zealand' === $tail ) {
 			$args['countrycodes'] = 'nz';
-		} elseif ( false !== strpos( $lower, 'australia' ) ) {
+		} elseif ( 'australia' === $tail ) {
 			$args['countrycodes'] = 'au';
 		}
 

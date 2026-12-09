@@ -80,5 +80,11 @@ class Test_LAD_Plugin extends WP_UnitTestCase {
 		$this->assertSame( '7 Lake Esplanade', LAD_Geocode::expand_street_types( '7 Lake Esp' ) );
 		// "St" is not expanded, so the suburb "St Lucia" is preserved unchanged.
 		$this->assertSame( '3 Blair St, St Lucia', LAD_Geocode::expand_street_types( '3 Blair St, St Lucia' ) );
+		// "Dr" is not expanded either: it is also the title and appears in street
+		// names honouring doctors, so these are preserved unchanged.
+		$this->assertSame(
+			'12 Dr Mary Glowrey Dr, Mentone',
+			LAD_Geocode::expand_street_types( '12 Dr Mary Glowrey Dr, Mentone' )
+		);
 	}
 }
