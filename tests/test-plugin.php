@@ -87,4 +87,27 @@ class Test_LAD_Plugin extends WP_UnitTestCase {
 			LAD_Geocode::expand_street_types( '12 Dr Mary Glowrey Dr, Mentone' )
 		);
 	}
+
+	/**
+	 * Doctors with no coordinates are flagged, and the pin status says why.
+	 *
+	 * @return void
+	 */
+	public function test_pin_status(): void {
+		$id = self::factory()->post->create( array( 'post_type' => 'lad_doctor' ) );
+
+		// No coordinates and never attempted.
+		$this->assertFalse( LAD_Doctor_List::has_coordinates( $id ) );
+		$this->assertSame( 'not_geocoded', LAD_Doctor_List::pin_status( $id ) );
+
+		// A failed attempt is flagged distinctly from one not yet tried.
+		update_post_meta( $id, '_lad_geocode_failed', '1' );
+		$this->assertSame( 'failed', LAD_Doctor_List::pin_status( $id ) );
+
+		// Coordinates present — on the map.
+		update_post_meta( $id, '_lad_latitude', '-27.47' );
+		update_post_meta( $id, '_lad_longitude', '153.02' );
+		$this->assertTrue( LAD_Doctor_List::has_coordinates( $id ) );
+		$this->assertSame( 'on_map', LAD_Doctor_List::pin_status( $id ) );
+	}
 }

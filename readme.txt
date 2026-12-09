@@ -4,7 +4,7 @@ Tags: map, directory, doctors, leaflet, locator
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.9.1
+Stable tag: 1.10.0
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -71,6 +71,14 @@ columns. These headers are recognised automatically:
 Because the export already has Latitude/Longitude, no geocoding is needed.
 
 == Changelog ==
+
+= 1.10.0 =
+* The Doctors list in the admin now flags any doctor with no map pin. A new
+  "Map pin" column shows whether each doctor is on the map, still waiting to be
+  geocoded, or failed geocoding; a "No map pin" filter link (with a count) lists
+  just those doctors; and a notice links to the geocoding tool. Doctors with no
+  coordinates never appear on the public map, so this makes them easy to spot and
+  fix.
 
 = 1.9.1 =
 * Geocoding now spells out common, unambiguous street-type abbreviations ("Tce"
