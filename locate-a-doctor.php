@@ -18,7 +18,7 @@
  * Plugin Name:       Locate a Doctor
  * Plugin URI:        https://github.com/verzog/lad
  * Description:       A searchable map directory of doctors (map pins, clustering, filtering, grid/list view, and "find doctors near me"). Doctors are stored as a custom post type and can be seeded from a CSV export. Uses Leaflet + OpenStreetMap, so no API key or billing is required.
- * Version:           1.9.1
+ * Version:           1.10.0
  * Requires at least: 6.4
  * Requires PHP:      8.1
  * Author:            Vernon Spain
@@ -45,7 +45,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * LAD_DIR      - the plugin folder path (with trailing slash).
  * LAD_URL      - the plugin folder URL (with trailing slash).
  */
-define( 'LAD_VERSION', '1.9.1' );
+define( 'LAD_VERSION', '1.10.0' );
 define( 'LAD_FILE', __FILE__ );
 define( 'LAD_DIR', plugin_dir_path( __FILE__ ) );
 define( 'LAD_URL', plugin_dir_url( __FILE__ ) );
@@ -61,6 +61,7 @@ require_once LAD_DIR . 'includes/class-lad-importer.php';
 require_once LAD_DIR . 'includes/class-lad-block.php';
 require_once LAD_DIR . 'includes/class-lad-single.php';
 require_once LAD_DIR . 'includes/class-lad-cleanup.php';
+require_once LAD_DIR . 'includes/class-lad-doctor-list.php';
 
 /**
  * Boot the plugin: create one instance of each class and wire up its hooks.
@@ -80,6 +81,7 @@ function lad_bootstrap() {
 	new LAD_Block();
 	new LAD_Single();
 	new LAD_Cleanup();
+	new LAD_Doctor_List();
 }
 add_action( 'plugins_loaded', 'lad_bootstrap' );
 
