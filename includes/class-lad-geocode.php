@@ -68,6 +68,12 @@ class LAD_Geocode {
 		$postcode = trim( (string) get_post_meta( $post_id, $p . 'postcode', true ) );
 		$country  = self::country_name( get_post_meta( $post_id, $p . 'region', true ) );
 
+		// Spell out street-type abbreviations ("Tce" -> "Terrace", "Rd" -> "Road")
+		// before the lookup. OpenStreetMap matches the full words far more reliably
+		// than the abbreviations, which otherwise land the pin near the right place
+		// but on the wrong street.
+		$address = self::expand_street_types( $address );
+
 		if ( '' !== $address ) {
 			// If the address line *ends with* its own country, it is a complete
 			// formatted address (the iMIS GeocodeAddress) — trust it as-is and add
@@ -122,6 +128,48 @@ class LAD_Geocode {
 				)
 			)
 		);
+	}
+
+	/**
+	 * Expand common Australian and New Zealand street-type abbreviations in an
+	 * address line to their full words (for example "Tce" to "Terrace", "Rd" to
+	 * "Road"). OpenStreetMap's geocoder matches the full words far more reliably,
+	 * so an address written "161 Given Tce" no longer drops its pin on the wrong
+	 * street.
+	 *
+	 * Only unambiguous suffixes are expanded. "St" and "Dr" are deliberately left
+	 * alone: "St" is also "Saint" (as in the suburb "St Lucia"), and "Dr" is also
+	 * the title and appears in street names honouring doctors (such as "Dr Mary
+	 * Glowrey Drive"), so expanding either would do more harm than good.
+	 *
+	 * @param string $address An address line.
+	 * @return string The address with its street types spelled out.
+	 */
+	public static function expand_street_types( $address ) {
+		$types = array(
+			'Ave'  => 'Avenue',
+			'Blvd' => 'Boulevard',
+			'Cct'  => 'Circuit',
+			'Cl'   => 'Close',
+			'Cres' => 'Crescent',
+			'Ct'   => 'Court',
+			'Esp'  => 'Esplanade',
+			'Hwy'  => 'Highway',
+			'Ln'   => 'Lane',
+			'Pde'  => 'Parade',
+			'Pkwy' => 'Parkway',
+			'Pl'   => 'Place',
+			'Rd'   => 'Road',
+			'Sq'   => 'Square',
+			'Tce'  => 'Terrace',
+		);
+
+		foreach ( $types as $abbr => $full ) {
+			// Whole word only, any case, with an optional trailing full stop ("Tce.").
+			$address = preg_replace( '/\b' . preg_quote( $abbr, '/' ) . '\b\.?/i', $full, $address );
+		}
+
+		return $address;
 	}
 
 	/**
@@ -220,14 +268,25 @@ class LAD_Geocode {
 	 * @return array{lat: float, lng: float}|false
 	 */
 	private static function geocode_nominatim( $address ) {
-		$url = add_query_arg(
-			array(
-				'q'      => rawurlencode( $address ),
-				'format' => 'json',
-				'limit'  => 1,
-			),
-			'https://nominatim.openstreetmap.org/search'
+		$args = array(
+			'q'      => rawurlencode( $address ),
+			'format' => 'json',
+			'limit'  => 1,
 		);
+
+		// Constrain the search to the country named at the end of the address — the
+		// trailing component build_address()/build_locality() append — so a street or
+		// building name that happens to contain a country name can't pull the pin
+		// across the world.
+		$parts = array_map( 'trim', explode( ',', $address ) );
+		$tail  = strtolower( (string) end( $parts ) );
+		if ( 'new zealand' === $tail ) {
+			$args['countrycodes'] = 'nz';
+		} elseif ( 'australia' === $tail ) {
+			$args['countrycodes'] = 'au';
+		}
+
+		$url = add_query_arg( $args, 'https://nominatim.openstreetmap.org/search' );
 
 		// Nominatim's usage policy asks for an identifying User-Agent. We use the
 		// site name and address — never a person's email — to identify the site.

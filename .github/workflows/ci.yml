@@ -117,7 +117,10 @@ jobs:
 
       - name: Download WordPress ${{ env.WP_VERSION }}
         run: |
-          curl -sSfL --retry 3 --retry-delay 5 "https://wordpress.org/wordpress-$WP_VERSION.tar.gz" \
+          # wordpress.org names a .0 release's tarball without the trailing .0
+          # (wordpress-7.2.tar.gz, not wordpress-7.2.0.tar.gz); Composer normalises to x.y.z, so strip it.
+          slug="${WP_VERSION%.0}"
+          curl -sSfL --retry 3 --retry-delay 5 "https://wordpress.org/wordpress-$slug.tar.gz" \
             | tar -xz -C "$RUNNER_TEMP"
           test -f "$RUNNER_TEMP/wordpress/wp-settings.php"
 

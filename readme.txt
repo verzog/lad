@@ -4,7 +4,7 @@ Tags: map, directory, doctors, leaflet, locator
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.9.0
+Stable tag: 1.9.1
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -71,6 +71,17 @@ columns. These headers are recognised automatically:
 Because the export already has Latitude/Longitude, no geocoding is needed.
 
 == Changelog ==
+
+= 1.9.1 =
+* Geocoding now spells out common, unambiguous street-type abbreviations ("Tce"
+  to "Terrace", "Rd" to "Road") before looking up an address, and limits the
+  search to the country named at the end of the address. OpenStreetMap matches
+  the full words far more reliably, so an address such as "161 Given Tce,
+  Paddington" no longer lands its pin on the wrong street. Abbreviations that are
+  also words or titles ("St" as in "St Lucia", "Dr" as in "Dr Mary Glowrey
+  Drive") are left unchanged. Existing pins keep their saved coordinates — clear
+  a doctor's latitude/longitude and re-run the geocoder to apply the improved
+  lookup.
 
 = 1.9.0 =
 * The doctor edit screen now has a "Profile preview" box that shows the finished
