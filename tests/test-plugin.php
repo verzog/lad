@@ -64,4 +64,21 @@ class Test_LAD_Plugin extends WP_UnitTestCase {
 		$routes = rest_get_server()->get_routes();
 		$this->assertArrayHasKey( '/lad/v1/doctors', $routes );
 	}
+
+	/**
+	 * Street-type abbreviations are expanded for geocoding, while "St" (Saint) is
+	 * left untouched so suburbs such as "St Lucia" survive.
+	 *
+	 * @return void
+	 */
+	public function test_expand_street_types(): void {
+		$this->assertSame(
+			'161 Given Terrace Paddington, QLD 4064',
+			LAD_Geocode::expand_street_types( '161 Given Tce Paddington, QLD 4064' )
+		);
+		$this->assertSame( '12 Smith Road', LAD_Geocode::expand_street_types( '12 Smith Rd' ) );
+		$this->assertSame( '7 Lake Esplanade', LAD_Geocode::expand_street_types( '7 Lake Esp' ) );
+		// "St" is not expanded, so the suburb "St Lucia" is preserved unchanged.
+		$this->assertSame( '3 Blair St, St Lucia', LAD_Geocode::expand_street_types( '3 Blair St, St Lucia' ) );
+	}
 }
